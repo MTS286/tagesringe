@@ -18,6 +18,12 @@ label.btn:focus-within{outline:2px solid var(--w);outline-offset:2px}
 .ob .wide{grid-column:1/-1}
 .ob .ctl{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
 .ob .ctl button{flex:1 1 160px}
+.hk{margin-top:10px}
+.hk button{width:100%}
+.hk details{margin-top:10px;font-size:14px}
+.hk summary{cursor:pointer;color:var(--mute);font-size:13px}
+.hk ol{margin:8px 0 0;padding-left:20px;line-height:1.5}
+.hk code{font-size:13px}
 </style>
 <div class="ob hide" id="ob" role="dialog" aria-modal="true" aria-labelledby="ob-t">
   <div class="in">
@@ -121,6 +127,70 @@ if(!inClaude&&!get(LK)&&!get(DONE)){
   $('#ob-restore').onclick=()=>fi.click();
   setTimeout(()=>$('#ob-nm').focus(),50);
 }else put(DONE,'1');
+
+/* Schritte aus Health: Knopf startet den Kurzbefehl "Tagesringe Schritte", der die Zahl in die Zwischenablage legt.
+   Zurück in der App holt ein zweiter Tipp die Zahl aus der Zwischenablage. Außerdem: Adresse mit ?schritte=1234 übernimmt den Wert. */
+const HKN='Tagesringe Schritte',HKF='tagesringe-hk';
+const toSteps=t=>{
+  let s=String(t==null?'':t).trim().replace(/[,.]\d{1,2}$/,'').replace(/[^\d]/g,'');
+  if(!s)return null;const n=parseInt(s,10);return n>=0&&n<=200000?n:null;
+};
+const applySteps=(n,tries=0)=>{
+  if(typeof setDay!=='function')return;
+  if(typeof ready!=='undefined'&&!ready){if(tries<100)setTimeout(()=>applySteps(n,tries+1),100);return}
+  setDay(d=>{d.steps=n});
+};
+try{
+  const q=new URLSearchParams(location.search),v=q.get('schritte')??q.get('steps');
+  if(v!=null){
+    const n=toSteps(v);if(n!=null)applySteps(n);
+    q.delete('schritte');q.delete('steps');
+    history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);
+  }
+}catch(e){}
+const apple=/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+const stepsRow=$('#steps')&&$('#steps').closest('.steps');
+if(!inClaude&&apple&&stepsRow){
+  const sub=stepsRow.parentElement.querySelector('h2 small');if(sub)sub.textContent='Per Kurzbefehl aus Health holen oder selbst eintragen';
+  const hk=document.createElement('div');hk.className='hk';
+  hk.innerHTML=`<button type="button" id="hk-go">Schritte aus Health holen</button>
+<p class="saved" id="hk-msg" aria-live="polite"></p>
+<details id="hk-help"><summary>Kurzbefehl einrichten (einmalig)</summary>
+<ol>
+<li>Öffne die App <b>Kurzbefehle</b> und tippe auf <b>+</b>.</li>
+<li>Nenne den Kurzbefehl genau <b>${HKN}</b> (oben auf den Namen tippen, „Umbenennen“).</li>
+<li>Aktion hinzufügen: nach <b>Health</b> suchen und <b>Health-Beispiele suchen</b> wählen (je nach iOS auch „Health-Messwerte suchen“). Typ auf <b>Schritte</b> stellen, Filter <b>Startdatum ist heute</b>.</li>
+<li>Aktion <b>Statistik berechnen</b> hinzufügen und <b>Summe</b> wählen.</li>
+<li>Aktion <b>Zahl runden</b> hinzufügen (auf Einer).</li>
+<li>Aktion <b>In Zwischenablage kopieren</b> hinzufügen.</li>
+<li>Einmal mit ▶ testen und den Health-Zugriff erlauben.</li>
+</ol>
+<p class="note">So geht es dann: „Schritte aus Health holen“ tippen, der Kurzbefehl läuft. Mit „◀ zurück“ oben links in die App wechseln und „Schritte einfügen“ tippen. Fragt das iPhone nach dem Einfügen, bestätige mit „Einfügen“.</p>
+</details>`;
+  stepsRow.after(hk);
+  const btn=$('#hk-go'),hmsg=t=>{$('#hk-msg').textContent=t};
+  const get2=k=>{try{return sessionStorage.getItem(k)}catch(e){return null}},put2=(k,v)=>{try{v==null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v)}catch(e){}};
+  let pasteMode=false;
+  const setMode=on=>{pasteMode=on;btn.textContent=on?'Schritte einfügen':'Schritte aus Health holen';btn.classList.toggle('pri',on)};
+  const fresh=()=>{const t=+get2(HKF);return t&&Date.now()-t<10*60*1000};
+  const check=()=>{if(document.visibilityState==='visible'&&fresh())setMode(true)};
+  document.addEventListener('visibilitychange',check);window.addEventListener('pageshow',check);check();
+  btn.onclick=async()=>{
+    if(!pasteMode){
+      put2(HKF,String(Date.now()));hmsg('');
+      location.href='shortcuts://run-shortcut?name='+encodeURIComponent(HKN);
+      setTimeout(()=>{if(document.visibilityState==='visible')setMode(true)},2500);
+      return;
+    }
+    let txt=null;
+    try{txt=await navigator.clipboard.readText()}catch(e){}
+    if(txt==null){hmsg('Einfügen nicht möglich. Tippe ins Feld oben, halte gedrückt und wähle „Einfügen“.');return}
+    const n=toSteps(txt);
+    if(n==null){hmsg('In der Zwischenablage ist keine Schrittzahl. Läuft der Kurzbefehl „'+HKN+'“?');return}
+    applySteps(n);put2(HKF,null);setMode(false);
+    hmsg(n.toLocaleString('de-DE')+' Schritte übernommen.');
+  };
+}
 
 /* Offline-Modus */
 if(!inClaude&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))
