@@ -1,0 +1,129 @@
+<!-- GitHub-Pages-Paket: Sicherung, Wiederherstellung, Einrichtung beim ersten Start, Offline-Modus.
+     Arbeitet nur mit dem Speicherschlüssel tagesringe-v1 und dem Profilformular, das Datenformat bleibt unverändert. -->
+<style>
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.bk-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.bk-row button,.bk-row label.btn{flex:1 1 180px}
+label.btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:999px;min-height:44px;padding:0 18px;font-weight:400;font-size:15px;cursor:pointer}
+label.btn:focus-within{outline:2px solid var(--w);outline-offset:2px}
+.bk-ask{margin-top:12px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.bk-ask p{margin:0 0 10px;font-size:15px}
+.ob{position:fixed;inset:0;z-index:30;background:var(--bg);overflow:auto}
+.ob .in{max-width:520px;margin:0 auto;padding:28px 18px 40px}
+.ob svg{width:96px;height:96px;display:block;margin:0 0 14px}
+.ob h2{font-size:26px;font-weight:400;margin:0 0 6px}
+.ob .lead{color:var(--mute);margin:0 0 18px;font-size:15px}
+.ob .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ob label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.ob .wide{grid-column:1/-1}
+.ob .ctl{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
+.ob .ctl button{flex:1 1 160px}
+</style>
+<div class="ob hide" id="ob" role="dialog" aria-modal="true" aria-labelledby="ob-t">
+  <div class="in">
+    <svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88" fill="none" stroke="var(--w)" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="78 100" transform="rotate(-90 100 100)"/><circle cx="100" cy="100" r="70" fill="none" stroke="var(--t)" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="62 100" transform="rotate(-90 100 100)"/><circle cx="100" cy="100" r="52" fill="none" stroke="var(--s)" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="90 100" transform="rotate(-90 100 100)"/></svg>
+    <h2 id="ob-t">Willkommen bei Meine Tagesringe</h2>
+    <p class="lead">Ein paar Angaben, dann kann es losgehen. Alles bleibt nur in diesem Browser auf diesem Gerät gespeichert. Du kannst es später unter Körper › Profil ändern.</p>
+    <form id="ob-f">
+      <div class="grid">
+        <label class="wide">Vorname<input id="ob-nm" autocomplete="given-name"></label>
+        <label>Körperform<select id="ob-sex"><option value="m">Männlich</option><option value="w">Weiblich</option></select></label>
+        <label>Größe (cm)<input type="number" inputmode="numeric" id="ob-h" min="100" max="230"></label>
+        <label>Gläser Wasser / Tag<input type="number" inputmode="numeric" min="1" max="20" id="ob-wg" value="8"></label>
+        <label>Trainingsminuten / Tag<input type="number" inputmode="numeric" min="5" max="90" id="ob-tg" value="15"></label>
+        <label class="wide">Schritte / Tag<input type="number" inputmode="numeric" step="500" min="1000" id="ob-sg" value="8000"></label>
+      </div>
+      <div class="ctl">
+        <button type="button" id="ob-restore">Sicherung laden</button>
+        <button type="submit" class="pri">Los geht's</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(()=>{
+const LK='tagesringe-v1',DONE='tagesringe-setup',$=s=>document.querySelector(s);
+const inClaude=!!(window.claude&&claude.use);
+const pad=n=>String(n).padStart(2,'0'),now=new Date(),stamp=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const put=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
+
+/* Abschnitt "Sicherung" unter dem Profil */
+const prof=$('#pform')&&$('#pform').closest('section');
+if(!prof)return;
+const box=document.createElement('section');box.className='box';box.id='backup';
+box.innerHTML=`<h2>Sicherung</h2>
+<p class="note">Deine Einträge liegen nur in diesem Browser. Lade ab und zu eine Sicherung herunter, zum Beispiel bevor du den Browser-Verlauf löschst oder das Handy wechselst.</p>
+<div class="bk-row"><button type="button" id="bk-out">Daten exportieren</button>${inClaude?'':'<label class="btn">Daten importieren<input type="file" id="bk-in" accept=".json,application/json" class="vh"></label>'}</div>
+<div class="bk-ask hide" id="bk-ask" role="alertdialog" aria-labelledby="bk-q"><p id="bk-q"></p><div class="bk-row"><button type="button" id="bk-no">Abbrechen</button><button type="button" class="pri" id="bk-yes">Ersetzen</button></div></div>
+<p class="saved" id="bk-msg" aria-live="polite"></p>`;
+prof.after(box);
+const msg=t=>{$('#bk-msg').textContent=t};
+
+$('#bk-out').onclick=()=>{
+  const raw=get(LK);
+  if(!raw){msg('Noch keine Daten zum Sichern.');return}
+  let data;try{data=JSON.parse(raw)}catch(e){msg('Die gespeicherten Daten sind beschädigt.');return}
+  const file={app:'Meine Tagesringe',key:LK,exported:new Date().toISOString(),data};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(file,null,1)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='tagesringe-sicherung-'+stamp+'.json';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  msg('Sicherung heruntergeladen. Bewahr die Datei gut auf, sie enthält deine Körpermaße.');
+};
+
+/* Wiederherstellung: Datei prüfen, nachfragen, dann ersetzen und neu laden */
+let pending=null;
+function check(obj){
+  const d=obj&&obj.data&&typeof obj.data==='object'?obj.data:obj;
+  if(!d||typeof d!=='object'||Array.isArray(d))return null;
+  const isObj=v=>v&&typeof v==='object'&&!Array.isArray(v);
+  if(!isObj(d.days)&&!isObj(d.measures)&&!isObj(d.profile))return null;
+  return{profile:isObj(d.profile)?d.profile:{},days:isObj(d.days)?d.days:{},measures:isObj(d.measures)?d.measures:{}};
+}
+function readFile(f,then){
+  const r=new FileReader();
+  r.onload=()=>{let o=null;try{o=check(JSON.parse(r.result))}catch(e){}then(o)};
+  r.onerror=()=>then(null);r.readAsText(f);
+}
+function restore(d){
+  if(!put(LK,JSON.stringify(d)))return false;
+  put(DONE,'1');location.reload();return true;
+}
+const inp=$('#bk-in');
+if(inp)inp.onchange=()=>{
+  const f=inp.files[0];inp.value='';if(!f)return;
+  readFile(f,d=>{
+    if(!d){msg('Diese Datei ist keine Sicherung von Meine Tagesringe.');return}
+    pending=d;
+    const nd=Object.keys(d.days).length,nm=Object.keys(d.measures).length;
+    $('#bk-q').textContent=`Die Sicherung enthält ${nd} ${nd===1?'Tag':'Tage'} und ${nm} ${nm===1?'Messung':'Messungen'}. Sie ersetzt alle Daten, die jetzt in diesem Browser gespeichert sind.`;
+    $('#bk-ask').classList.remove('hide');msg('');$('#bk-yes').focus();
+  });
+};
+$('#bk-no').onclick=()=>{pending=null;$('#bk-ask').classList.add('hide')};
+$('#bk-yes').onclick=()=>{if(pending&&!restore(pending))msg('Speichern im Browser ist nicht möglich (privater Modus?).')};
+
+/* Einrichtung beim ersten Start: nur außerhalb von Claude und nur, wenn noch nichts gespeichert ist */
+if(!inClaude&&!get(LK)&&!get(DONE)){
+  const ob=$('#ob');ob.classList.remove('hide');document.body.style.overflow='hidden';
+  const close=()=>{ob.classList.add('hide');document.body.style.overflow='';put(DONE,'1')};
+  $('#ob-f').onsubmit=e=>{
+    e.preventDefault();
+    const map={nm:'#p-nm',sex:'#p-sex',h:'#p-h',wg:'#p-wg',tg:'#p-tg',sg:'#p-sg'};
+    for(const k in map){const src=$('#ob-'+k),dst=$(map[k]);if(src&&dst)dst.value=src.value}
+    $('#pform').requestSubmit();close();
+  };
+  const fi=document.createElement('input');fi.type='file';fi.accept='.json,application/json';
+  fi.onchange=()=>{const f=fi.files[0];if(!f)return;readFile(f,d=>{
+    if(!d){$('#ob-t').nextElementSibling.textContent='Diese Datei ist keine Sicherung von Meine Tagesringe.';return}
+    restore(d);
+  })};
+  $('#ob-restore').onclick=()=>fi.click();
+  setTimeout(()=>$('#ob-nm').focus(),50);
+}else put(DONE,'1');
+
+/* Offline-Modus */
+if(!inClaude&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))
+  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+})();
+</script>

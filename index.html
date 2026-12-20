@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- GitHub-Pages-Paket: Schrift lokal, App-Icon, Manifest -->
+<link rel="stylesheet" href="fonts/lexend.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1014">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tagesringe">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Meine Tagesringe</title>
+<meta name="claude:search" content="Persönlicher Fitness- und Abnehm-Tracker mit drei feinen Tagesringen für Wasser, Training und Schritte. Man leert virtuelle Wassergläser, startet geführte Workouts von 8 bis 20 Minuten mit Timer und trägt Körpermaße ein. Ein Avatar zeigt die Veränderung der Figur und ein Graph den Verlauf jedes Messwerts. Ruhige, filigrane App-Optik ähnlich Aktivitätsringen.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1014);--card:light-dark(#f6f7f9,#16191f);--ink:light-dark(#15171b,#eef0f3);--mute:light-dark(#6b727d,#9aa1ac);--line:light-dark(#e4e7eb,#262a33);--w:#2ea3f2;--t:#ff6a3d;--s:#b5d936;--s-ink:light-dark(#5f7d00,#c3e34a);--good:light-dark(#1f8f5a,#4fd08c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:300 16px/1.55 Lexend,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{line-height:1.15;margin:0;font-weight:400}
+b,strong{font-weight:500}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);border-radius:999px;min-height:44px;padding:0 18px;background:transparent;font-weight:400;font-size:15px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--w);outline-offset:2px}
+input,select{font-size:16px;min-height:44px;width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg);font-weight:300}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.wrap{max-width:720px;margin:0 auto;padding:0 18px 96px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;gap:8px 12px;align-items:center;padding-top:10px;padding-bottom:10px;flex-wrap:wrap}
+header h1{font-size:19px;flex:1 1 auto;letter-spacing:-.01em}
+nav{display:flex;gap:2px;background:var(--card);border-radius:999px;padding:3px}
+nav button{font-size:14px;padding:0 14px;min-height:38px;border:0}
+nav button[aria-current=true]{background:var(--bg);box-shadow:0 1px 3px rgb(0 0 0/.12);font-weight:500}
+#status{font-size:12px;color:var(--mute);width:100%}
+</style>
+<header><div class="wrap">
+  <h1 id="hello">Meine Tagesringe</h1>
+  <nav>
+    <button data-tab="heute" aria-current="true">Heute</button>
+    <button data-tab="training">Training</button>
+    <button data-tab="koerper">Körper</button>
+  </nav>
+  <div id="status">Lade deine Daten …</div>
+</div></header>
+
+<style>
+.hero{display:grid;justify-items:center;padding:22px 0 4px}
+.hero svg{width:min(70vw,270px);height:auto}
+.hero .date{color:var(--mute);font-size:14px;margin-bottom:8px}
+.legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;margin-top:18px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.legend div{padding:12px 4px;text-align:center}
+.legend div+div{border-left:1px solid var(--line)}
+.legend b{display:block;font-size:22px;font-weight:400;line-height:1.1;font-variant-numeric:tabular-nums}
+.legend span{font-size:12px;color:var(--mute)}
+.legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.done-msg{margin:12px 0 0;text-align:center;min-height:1.5em;color:var(--mute);font-size:15px}
+section.box{border-top:1px solid var(--line);padding:20px 0 4px;margin-top:18px}
+section.box h2{font-size:17px;margin-bottom:12px;display:flex;justify-content:space-between;gap:4px 10px;align-items:baseline;flex-wrap:wrap}
+section.box h2 small{font-size:13px;color:var(--mute)}
+.glasses{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:6px 4px}
+.glass{padding:0;border:0;border-radius:8px;min-height:56px;display:grid;place-items:center}
+.glass svg{width:30px;height:46px;overflow:visible}
+.glass .wt{transition:transform .45s cubic-bezier(.3,.7,.3,1);transform-origin:50% 100%;transform-box:fill-box}
+.glass.empty .wt{transform:scaleY(0)}
+.glass.empty .rim{opacity:.45}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.row button{flex:1 1 auto}
+.steps{display:flex;gap:8px;align-items:center}
+.steps input{flex:1}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;font-size:11px;color:var(--mute)}
+.week svg{width:100%;max-width:40px;height:auto;display:block;margin:0 auto 3px}
+.streak{font-size:14px;color:var(--mute);margin-top:10px}
+</style>
+<main class="wrap" id="tab-heute">
+  <div class="hero">
+    <div class="date" id="today-label"></div>
+    <svg id="rings" viewBox="0 0 200 200" role="img" aria-label="Tagesringe"></svg>
+    <div class="legend">
+      <div><b id="lw">0/8</b><span><i style="background:var(--w)"></i>Gläser</span></div>
+      <div><b id="lt">0/15</b><span><i style="background:var(--t)"></i>Min. Training</span></div>
+      <div><b id="ls">0</b><span><i style="background:var(--s)"></i>Schritte</span></div>
+    </div>
+    <p class="done-msg" id="done-msg"></p>
+  </div>
+
+  <section class="box">
+    <h2>Wasser <small>Tippe ein volles Glas an, wenn du es ausgetrunken hast</small></h2>
+    <div class="glasses" id="glasses"></div>
+    <div class="row"><button id="w-minus">Glas zurück</button><button id="w-plus" class="pri">Glas ausgetrunken</button></div>
+  </section>
+
+  <section class="box">
+    <h2>Training <small id="t-sub">Ziel: 15 Minuten</small></h2>
+    <div id="t-list" style="font-size:15px;color:var(--mute)">Heute noch kein Workout.</div>
+    <div class="row"><button class="pri" data-go="training">Workout auswählen</button></div>
+  </section>
+
+  <section class="box">
+    <h2>Schritte <small>Zahl aus der Health-App übernehmen</small></h2>
+    <div class="steps"><input id="steps" type="number" inputmode="numeric" min="0" step="100" placeholder="z. B. 6500" aria-label="Schritte heute"><button id="s-add">+1000</button></div>
+  </section>
+
+  <section class="box">
+    <h2>Letzte 7 Tage</h2>
+    <div class="week" id="week"></div>
+    <div class="streak" id="streak"></div>
+  </section>
+</main>
+
+<style>
+.wo{display:grid;gap:0;margin-top:8px}
+.wo article{border-bottom:1px solid var(--line);padding:16px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center}
+.wo h3{font-size:17px}
+.wo .min{font-size:26px;font-weight:300;color:var(--t);grid-row:span 2;text-align:end;line-height:1}
+.wo .min small{display:block;font-size:11px;color:var(--mute)}
+.wo p{margin:0;color:var(--mute);font-size:14px}
+.wo .ex{grid-column:1/-1;font-size:13px;color:var(--mute)}
+.wo button{grid-column:1/-1;justify-self:start;border-color:var(--t);color:var(--t);margin-top:6px}
+.intro{color:var(--mute);margin:18px 0 0;font-size:15px}
+</style>
+<main class="wrap hide" id="tab-training">
+  <p class="intro">Alle Workouts ohne Geräte, 40 Sekunden Übung und 20 Sekunden Pause. Ein Stuhl und etwas Platz reichen.</p>
+  <div class="wo" id="workouts"></div>
+</main>
+
+<style>
+.player{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column;padding:20px 18px;overflow:auto}
+.player .top{display:flex;justify-content:space-between;align-items:center;gap:8px;max-width:600px;width:100%;margin:0 auto}
+.player .top span{color:var(--mute);font-size:14px}
+.player .mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;max-width:600px;width:100%;margin:0 auto;gap:10px}
+.phase{font-size:13px;padding:3px 12px;border-radius:99px;border:1px solid var(--t);color:var(--t)}
+.phase.rest{border-color:var(--w);color:var(--w)}
+.player h2{font-size:clamp(26px,6vw,40px);font-weight:400}
+.player .desc{color:var(--mute);max-width:440px;margin:0}
+.count{font-size:clamp(72px,22vw,128px);font-weight:300;line-height:1;font-variant-numeric:tabular-nums}
+.bar{height:3px;background:var(--line);border-radius:99px;overflow:hidden;width:100%}
+.bar i{display:block;height:100%;width:0;background:var(--t);transition:width .4s}
+.next{color:var(--mute);font-size:14px;min-height:1.5em}
+.player .ctl{display:flex;gap:8px;max-width:600px;width:100%;margin:12px auto 0}
+.player .ctl button{flex:1}
+</style>
+<div class="player hide" id="player" role="dialog" aria-modal="true" aria-labelledby="p-name">
+  <div class="top"><span id="p-title"></span><button id="p-close">Beenden</button></div>
+  <div class="mid">
+    <div class="phase" id="p-phase">Los geht’s</div>
+    <h2 id="p-name"></h2>
+    <p class="desc" id="p-desc"></p>
+    <div class="count" id="p-count">0</div>
+    <div class="bar"><i id="p-bar"></i></div>
+    <div class="next" id="p-next"></div>
+  </div>
+  <div class="ctl"><button id="p-pause" class="pri">Pause</button><button id="p-skip">Überspringen</button></div>
+</div>
+
+<style>
+.body-hero{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;padding-top:18px}
+#avatar{width:100%;max-width:420px;height:auto}
+#avatar text{font:300 10px Lexend,system-ui,sans-serif;fill:var(--mute)}
+#avatar text.d{font-weight:500;fill:var(--ink)}
+#avatar text.d.down{fill:var(--good)}
+.seg{display:flex;gap:2px;background:var(--card);border-radius:999px;padding:3px;margin-bottom:6px}
+.seg button{border:0;min-height:36px;font-size:14px;padding:0 20px}
+.seg button[aria-pressed=true]{background:var(--bg);box-shadow:0 1px 3px rgb(0 0 0/.12);font-weight:500}
+.seg button:disabled{opacity:.4;cursor:default}
+#av3d{width:100%;max-width:420px;height:440px;position:relative}
+#av3d canvas{width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}
+#av3d span{position:absolute;left:0;right:0;bottom:4px;text-align:center;font-size:12px;color:var(--mute);pointer-events:none}
+.av-key{display:flex;gap:16px;justify-content:center;font-size:12px;color:var(--mute);margin-top:4px;flex-wrap:wrap}
+.av-key i{display:inline-block;width:14px;height:10px;border-radius:3px;background:var(--line);vertical-align:-1px;margin-right:6px}
+.av-key i.now{background:color-mix(in srgb,var(--w) 26%,var(--bg));border:1px solid var(--w)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0;margin-top:6px;border-top:1px solid var(--line)}
+.figs div{padding:12px 4px;border-bottom:1px solid var(--line)}
+.figs b{font-size:22px;font-weight:400;display:block;line-height:1.15;font-variant-numeric:tabular-nums}
+.figs span{font-size:12px;color:var(--mute)}
+.figs .down b{color:var(--good)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.chips button{flex:none;min-height:36px;font-size:13px;padding:0 14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#chart{width:100%;height:220px;display:block;margin-top:10px}
+#chart text{font:300 11px Lexend,system-ui,sans-serif;fill:var(--mute)}
+#chart .lbl{fill:var(--ink);font-weight:500}
+.chart-note{font-size:13px;color:var(--mute);margin:6px 0 0}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.form label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+.form .full{grid-column:1/-1}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{text-align:end;padding:8px 6px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:start}
+th{color:var(--mute);font-weight:400}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.saved{font-size:14px;color:var(--good);min-height:1.4em;margin:8px 0 0}
+</style>
+<main class="wrap hide" id="tab-koerper">
+  <div class="body-hero">
+    <div class="seg" role="group" aria-label="Ansicht"><button id="v2d" aria-pressed="true">2D</button><button id="v3d" aria-pressed="false" disabled>3D</button></div>
+    <svg id="avatar" viewBox="0 6 300 352" role="img" aria-label="Avatar deiner Körpermaße"></svg>
+    <div id="av3d" class="hide"><canvas aria-label="3D-Avatar, zum Drehen wischen"></canvas><span>Zum Drehen seitlich wischen</span></div>
+    <p class="note" id="v3d-note" style="text-align:center;margin-top:0"></p>
+    <div class="av-key"><span><i></i>Start</span><span><i class="now"></i>Heute</span></div>
+    <p class="note" id="av-note" style="text-align:center">Trag deine ersten Maße ein. Dann formt sich der Avatar nach deinen Werten.</p>
+  </div>
+
+  <section class="box">
+    <h2>Dein Fortschritt <small id="since"></small></h2>
+    <div class="figs" id="figs"></div>
+  </section>
+
+  <section class="box">
+    <h2>Verlauf</h2>
+    <div class="chips" id="chips"></div>
+    <svg id="chart" role="img" aria-label="Verlauf"></svg>
+    <p class="chart-note" id="chart-note"></p>
+  </section>
+
+  <section class="box">
+    <h2>Maße eintragen <small>Am besten einmal pro Woche, morgens</small></h2>
+    <p class="note" style="margin-top:0">Die Messhilfe führt dich Schritt für Schritt durch alle Maße und zeigt dir am Körper, wo genau du misst.</p>
+    <div class="row"><button class="pri" id="m-open">Neue Messung starten</button></div>
+    <p class="saved" id="m-saved"></p>
+  </section>
+
+  <section class="box">
+    <h2>Alle Einträge</h2>
+    <div class="scroll"><table id="mtable"><thead><tr><th>Datum</th><th>kg</th><th>Bauch</th><th>Taille</th><th>Brust</th><th>Hüfte</th><th>OS l</th><th>OS r</th><th>OA l</th><th>OA r</th><th>Wade</th><th>Hals</th></tr></thead><tbody></tbody></table></div>
+    <p class="note" id="m-empty">Noch keine Einträge.</p>
+  </section>
+
+  <section class="box">
+    <h2>Profil &amp; Tagesziele</h2>
+    <form class="form" id="pform">
+      <label>Vorname<input id="p-nm" autocomplete="given-name"></label>
+      <label>Körperform<select id="p-sex"><option value="m">Männlich</option><option value="w">Weiblich</option></select></label>
+      <label>Alter<input type="number" inputmode="numeric" id="p-age"></label>
+      <label>Größe (cm)<input type="number" inputmode="numeric" id="p-h"></label>
+      <label>Zielgewicht (kg)<input type="number" step="0.1" inputmode="decimal" id="p-goal"></label>
+      <label>Gläser Wasser / Tag<input type="number" inputmode="numeric" min="1" max="20" id="p-wg"></label>
+      <label>Trainingsminuten / Tag<input type="number" inputmode="numeric" min="5" max="90" id="p-tg"></label>
+      <label>Schritte / Tag<input type="number" inputmode="numeric" step="500" min="1000" id="p-sg"></label>
+      <button class="pri full" type="submit">Profil speichern</button>
+    </form>
+    <p class="saved" id="p-saved"></p>
+    <p class="note">Ein Glas zählt als 0,25 Liter. 8 Gläser sind also 2 Liter.</p>
+  </section>
+</main>
+
+<style>
+.guide{position:fixed;inset:0;z-index:25;background:var(--bg);display:flex;flex-direction:column;overflow:auto}
+.guide .top{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 18px;border-bottom:1px solid var(--line)}
+.guide .top b{font-weight:400;font-size:15px}
+.guide .top span{color:var(--mute);font-size:13px}
+.guide .bar{height:2px;background:var(--line)}
+.guide .bar i{display:block;height:100%;background:var(--t);width:0;transition:width .3s}
+.guide .fig{display:grid;place-items:center;padding:10px 18px 0;flex:1 1 auto;min-height:220px}
+#mfig{width:100%;max-width:340px;height:min(46vh,380px)}
+#mfig text{font:400 11px Lexend,system-ui,sans-serif}
+.guide .txt{max-width:560px;width:100%;margin:0 auto;padding:12px 18px 0}
+.guide h2{font-size:24px;font-weight:400}
+.guide p{color:var(--mute);margin:6px 0 12px;font-size:15px}
+.guide .inp{display:flex;align-items:center;gap:10px}
+.guide .inp input{font-size:22px;min-height:52px;font-weight:300}
+.guide .inp span{color:var(--mute);font-size:16px;flex:none;min-width:24px}
+.guide .last{font-size:13px;color:var(--mute);margin-top:6px;min-height:1.4em}
+.guide .ctl{display:flex;gap:8px;max-width:560px;width:100%;margin:0 auto;padding:14px 18px 22px}
+.guide .ctl button{flex:1}
+@keyframes tape{from{stroke-dashoffset:40}to{stroke-dashoffset:0}}
+#mfig .tape{animation:tape 1.2s linear infinite}
+</style>
+<div class="guide hide" id="mguide" role="dialog" aria-modal="true" aria-labelledby="g-title">
+  <div class="top"><b>Messung</b><span id="g-step"></span><button id="g-close">Abbrechen</button></div>
+  <div class="bar"><i id="g-bar"></i></div>
+  <div class="fig"><svg id="mfig" viewBox="0 0 300 350" aria-hidden="true"></svg></div>
+  <div class="txt">
+    <h2 id="g-title"></h2>
+    <p id="g-desc"></p>
+    <div class="inp"><input id="g-in" inputmode="decimal"><span id="g-unit"></span></div>
+    <div class="last" id="g-last"></div>
+  </div>
+  <div class="ctl"><button id="g-back">Zurück</button><button id="g-next" class="pri">Weiter</button></div>
+</div>
+
+<script>
+{
+const EX={
+  march:['Marschieren auf der Stelle','Knie locker anheben, Arme mitschwingen.'],
+  jack:['Hampelmann','Arme und Beine gleichzeitig öffnen und schließen. Leichter: Beine abwechselnd seitlich tippen.'],
+  squat:['Kniebeugen','Füße hüftbreit, Po nach hinten, Knie über den Füßen, Rücken gerade.'],
+  wallpush:['Liegestütze an der Wand','Hände schulterbreit an die Wand, Körper bleibt gerade.'],
+  push:['Liegestütze (auf Knien)','Hände unter den Schultern, Körper von Knie bis Kopf in einer Linie.'],
+  lunge:['Ausfallschritte nach hinten','Abwechselnd ein Bein weit nach hinten setzen, beide Knie beugen.'],
+  kneeel:['Knie zum Ellbogen','Im Stand Knie und gegenüberliegenden Ellbogen zusammenführen.'],
+  bridge:['Beckenheben','Auf dem Rücken liegen, Füße aufgestellt, Po anheben und anspannen.'],
+  plank:['Unterarmstütz','Ellbogen unter den Schultern, Bauch fest, nicht durchhängen.'],
+  crunch:['Crunches','Schultern leicht vom Boden heben, Blick zur Decke.'],
+  twist:['Russian Twist','Sitzend leicht zurücklehnen, Oberkörper links und rechts drehen.'],
+  bird:['Vierfüßlerstand diagonal','Abwechselnd Arm und gegenüberliegendes Bein strecken.'],
+  side:['Seitliches Beinheben','In Seitenlage das obere Bein gestreckt anheben. Seite zur Hälfte wechseln.'],
+  calf:['Wadenheben','Auf die Zehenspitzen gehen und langsam wieder absenken.'],
+  skater:['Eisschnellläufer','Seitlich von einem Bein aufs andere springen oder schreiten.'],
+  climb:['Bergsteiger','Im Liegestütz Knie abwechselnd zur Brust ziehen.'],
+  kick:['Fersen zum Po','Locker auf der Stelle laufen, Fersen zum Po.'],
+  rope:['Seilspringen ohne Seil','Kleine Sprünge, Handgelenke kreisen.'],
+  dips:['Dips am Stuhl','Hände auf die Stuhlkante, Arme beugen und strecken.'],
+  superman:['Superman','In Bauchlage Arme und Beine leicht anheben, kurz halten.'],
+  taps:['Schulter antippen','Im Liegestütz abwechselnd die gegenüberliegende Schulter berühren.']
+};
+const WO=[
+  {id:'start',n:'Sanfter Start',d:'Für den Einstieg und Tage mit wenig Energie. Gelenkschonend, ohne Springen.',r:2,x:['march','squat','wallpush','lunge','kneeel']},
+  {id:'bauch',n:'Bauch & Rumpf',d:'Kräftigt die Körpermitte und verbessert die Haltung.',r:3,x:['crunch','plank','twist','bird']},
+  {id:'ober',n:'Arme & Oberkörper',d:'Strafft Arme, Schultern und Rücken.',r:3,x:['push','dips','superman','taps']},
+  {id:'ganz',n:'Ganzkörper',d:'Der Klassiker: alle großen Muskelgruppen in einem Durchgang.',r:3,x:['jack','squat','push','bridge','plank']},
+  {id:'beine',n:'Beine & Po',d:'Große Muskeln verbrennen viel Energie.',r:3,x:['squat','lunge','bridge','side','calf']},
+  {id:'cardio',n:'Fatburner Intervall',d:'Bringt den Puls hoch. Für Tage mit Energie.',r:4,x:['jack','skater','climb','kick','rope']}
+];
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ds(new Date());
+const fmtD=s=>{const [y,m,d]=s.split('-');return d+'.'+m+'.'+y};
+const fmtS=s=>{const [y,m,d]=s.split('-');return d+'.'+m+'.'};
+const pd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:null};
+const de=(n,dig=1)=>n==null?'–':n.toLocaleString('de-DE',{maximumFractionDigits:dig});
+const sg=n=>(n>0?'+':n<0?'−':'±')+de(Math.abs(n));
+
+const S={profile:{wg:8,tg:15,sg:8000},days:{},measures:{}};
+let ready=false,db=null,base=null;
+const LK='tagesringe-v1';
+const local={
+  load(){try{const j=JSON.parse(localStorage.getItem(LK)||'null');if(j){Object.assign(S.profile,j.profile||{});S.days=j.days||{};S.measures=j.measures||{}}}catch(e){}},
+  save(){try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}}
+};
+const timers={};
+function persist(kind,key){
+  local.save();
+  if(!db)return;
+  const path=kind==='profile'?base+'/profile':base+'/lists/'+kind+'/'+key;
+  clearTimeout(timers[path]);
+  timers[path]=setTimeout(async()=>{
+    const val=kind==='profile'?S.profile:{...(kind==='days'?S.days[key]:S.measures[key]),date:key};
+    try{await db.doc(path).set(val);setStatus('Gespeichert')}catch(e){setStatus('Speichern fehlgeschlagen. Die Daten bleiben auf diesem Gerät.')}
+  },500);
+}
+function setStatus(t){$('#status').textContent=t}
+
+function day(k=today()){return S.days[k]||{water:0,steps:0,mins:0,done:[]}}
+function pcts(d){const p=S.profile;return[Math.min(d.water/p.wg,1),Math.min(d.mins/p.tg,1),Math.min(d.steps/p.sg,1)]}
+
+function ringSVG(p,big){
+  const R=big?[90,74,58]:[84,62,40],W=big?10:16,C=['var(--w)','var(--t)','var(--s)'];
+  return R.map((r,i)=>`<circle cx="100" cy="100" r="${r}" fill="none" stroke="${C[i]}" stroke-opacity=".16" stroke-width="${W}"/><circle cx="100" cy="100" r="${r}" fill="none" stroke="${C[i]}" stroke-width="${W}" stroke-linecap="round" pathLength="100" stroke-dasharray="${p[i]>0?Math.max(p[i]*100,.01):0} 100" transform="rotate(-90 100 100)" style="transition:stroke-dasharray .7s cubic-bezier(.3,.7,.3,1)"/>`).join('');
+}
+const GLASS=`<svg viewBox="0 0 30 46" aria-hidden="true"><defs><clipPath id="gc"><path d="M3.5 3 H26.5 L23.6 42.2 Q23.4 44 21.6 44 H8.4 Q6.6 44 6.4 42.2 Z"/></clipPath></defs><g clip-path="url(#gc)"><rect class="wt" x="0" y="12" width="30" height="34" fill="var(--w)" fill-opacity=".85"/><path class="wt" d="M0 12 Q7.5 9.5 15 12 T30 12 V14 H0Z" fill="var(--w)"/></g><path class="rim" d="M3.5 3 H26.5 L23.6 42.2 Q23.4 44 21.6 44 H8.4 Q6.6 44 6.4 42.2 Z" fill="none" stroke="var(--w)" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+
+function renderToday(){
+  const d=day(),p=S.profile,pc=pcts(d);
+  $('#rings').innerHTML=ringSVG(pc,true);
+  $('#lw').textContent=d.water+'/'+p.wg;
+  $('#lt').textContent=d.mins+'/'+p.tg;
+  $('#ls').textContent=d.steps.toLocaleString('de-DE');
+  const closed=pc.filter(x=>x>=1).length;
+  $('#done-msg').textContent=closed===3?'Alle drei Ringe geschlossen. Stark!':closed?closed+' von 3 Ringen geschlossen':'';
+  $('#rings').setAttribute('aria-label',`Wasser ${d.water} von ${p.wg} Gläsern, Training ${d.mins} von ${p.tg} Minuten, ${d.steps} von ${p.sg} Schritten`);
+  $('#glasses').innerHTML=Array.from({length:Math.max(p.wg,d.water)},(_,i)=>`<button class="glass${i<d.water?' empty':''}" data-g="${i}" aria-label="Glas ${i+1} ${i<d.water?'ausgetrunken':'voll'}">${GLASS}</button>`).join('');
+  $('#t-sub').textContent='Ziel: '+p.tg+' Minuten';
+  $('#t-list').innerHTML=d.done.length?d.done.map(id=>{const w=WO.find(o=>o.id===id);return w?'✓ '+esc(w.n)+' ('+wMin(w)+' Min.)':''}).join('<br>'):'Heute noch kein Workout.';
+  const si=$('#steps');if(document.activeElement!==si)si.value=d.steps||'';
+  const now=new Date(),wd=['So','Mo','Di','Mi','Do','Fr','Sa'];
+  let html='';
+  for(let i=6;i>=0;i--){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);html+=`<div><svg viewBox="0 0 200 200" aria-hidden="true">${ringSVG(pcts(day(ds(t))),false)}</svg>${i?wd[t.getDay()]:'Heute'}</div>`}
+  $('#week').innerHTML=html;
+  let st=0;for(let i=0;i<400;i++){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);if(pcts(day(ds(t))).every(x=>x>=1))st++;else if(i>0)break}
+  $('#streak').textContent=st?st+(st===1?' Tag':' Tage')+' in Folge alle Ringe geschlossen':'Schließ heute alle drei Ringe und starte deine Serie.';
+  $('#hello').textContent=p.nm?'Hallo '+p.nm:'Meine Tagesringe';
+  $('#today-label').textContent=now.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
+}
+function setDay(fn){if(!ready)return;const k=today(),d={...day(k),done:[...day(k).done]};fn(d);S.days[k]=d;renderToday();persist('days',k)}
+
+const wMin=w=>w.r*w.x.length;
+function renderWorkouts(){
+  $('#workouts').innerHTML=WO.map(w=>`<article><h3>${w.n}</h3><div class="min">${wMin(w)}<small>Min.</small></div><p>${w.d}</p><div class="ex">${w.r} Runden: ${w.x.map(k=>EX[k][0]).join(' · ')}</div><button data-start="${w.id}">Starten</button></article>`).join('');
+}
+
+/* Player */
+let P=null,tick=null,actx=null;
+function beep(f=880,len=.12){try{if(!actx)return;const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;g.gain.value=.12;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+len)}catch(e){}}
+function startWO(id){
+  const w=WO.find(o=>o.id===id);if(!w)return;
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
+  const steps=[{ph:'prep',k:w.x[0],s:10}];
+  for(let r=0;r<w.r;r++)w.x.forEach((k,i)=>{steps.push({ph:'work',k,s:40,r});const last=r===w.r-1&&i===w.x.length-1;if(!last)steps.push({ph:'rest',k:w.x[(i+1)%w.x.length],s:20,r:i===w.x.length-1?r+1:r})});
+  P={w,steps,i:0,left:10,paused:false};
+  $('#player').classList.remove('hide');document.body.style.overflow='hidden';
+  showStep();clearInterval(tick);tick=setInterval(step,1000);
+  $('#p-pause').focus();
+}
+function showStep(){
+  const s=P.steps[P.i],e=EX[s.k];
+  $('#p-title').textContent=P.w.n+' · Runde '+((s.r??0)+1)+'/'+P.w.r;
+  const ph=$('#p-phase');ph.className='phase'+(s.ph!=='work'?' rest':'');
+  ph.textContent=s.ph==='work'?'Übung':s.ph==='rest'?'Pause, gleich kommt':'Mach dich bereit';
+  $('#p-name').textContent=e[0];$('#p-desc').textContent=e[1];
+  $('#p-count').textContent=P.left;
+  $('#p-bar').style.width=(P.i/P.steps.length*100)+'%';
+  const nx=P.steps.slice(P.i+1).find(x=>x.ph==='work'&&x.k!==s.k);
+  $('#p-next').textContent=s.ph==='work'&&nx?'Danach: '+EX[nx.k][0]:'';
+}
+function step(){
+  if(!P||P.paused)return;
+  P.left--;
+  if(P.left<=3&&P.left>0)beep(660,.08);
+  if(P.left<=0){next();return}
+  $('#p-count').textContent=P.left;
+}
+function next(){
+  P.i++;
+  if(P.i>=P.steps.length){finish();return}
+  P.left=P.steps[P.i].s;beep(P.steps[P.i].ph==='work'?990:520,.2);showStep();
+}
+function finish(){
+  const w=P.w;clearInterval(tick);
+  setDay(d=>{d.mins+=wMin(w);d.done.push(w.id)});
+  $('#p-phase').className='phase';$('#p-phase').textContent='Geschafft';
+  $('#p-name').textContent=wMin(w)+' Minuten erledigt';$('#p-desc').textContent='Dein Trainingsring ist gewachsen. Trink jetzt ein Glas Wasser.';
+  $('#p-count').textContent='✓';$('#p-bar').style.width='100%';$('#p-next').textContent='';
+  $('#p-pause').classList.add('hide');$('#p-skip').classList.add('hide');$('#p-close').textContent='Fertig';
+  beep(1180,.35);P=null;
+}
+function closePlayer(){
+  clearInterval(tick);P=null;$('#player').classList.add('hide');document.body.style.overflow='';
+  $('#p-pause').classList.remove('hide');$('#p-skip').classList.remove('hide');$('#p-close').textContent='Beenden';$('#p-pause').textContent='Pause';
+}
+
+/* Body */
+const MF=['w','bauch','taille','brust','huefte','olL','olR','oaL','oaR','wade','hals'];
+const ML={w:'Gewicht',bauch:'Bauch',taille:'Taille',brust:'Brust',huefte:'Hüfte',wade:'Wade',hals:'Hals',olL:'Oberschenkel l',olR:'Oberschenkel r',oaL:'Oberarm l',oaR:'Oberarm r'};
+const unit=f=>f==='w'?' kg':' cm';
+const mkeys=()=>Object.keys(S.measures).sort();
+function firstLast(f){const ks=mkeys();let a=null,b=null;for(const k of ks){const v=S.measures[k][f];if(v!=null){if(a==null)a=v;b=v}}return[a,b]}
+
+/* Avatar: smooth shape through points (Catmull-Rom) */
+function smooth(pts,closed=true,t=.5){
+  const n=pts.length,g=i=>pts[closed?(i+n)%n:Math.max(0,Math.min(n-1,i))];
+  let d=`M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for(let i=0;i<(closed?n:n-1);i++){
+    const p0=g(i-1),p1=g(i),p2=g(i+1),p3=g(i+2);
+    const c1=[p1[0]+(p2[0]-p0[0])*t/3,p1[1]+(p2[1]-p0[1])*t/3],c2=[p2[0]-(p3[0]-p1[0])*t/3,p2[1]-(p3[1]-p1[1])*t/3];
+    d+=`C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d+(closed?'Z':'');
+}
+/* Body model in cm. Changes since start are shown 2.5x stronger. Unmeasured spots are estimated from weight and height (BMI) or from the other measures. */
+function dims(which){
+  const W=S.profile.sex==='w',H=S.profile.h||(W?165:176);
+  const val=f=>{const[a,b]=firstLast(f);if(a==null)return null;return which==='start'?a:a+(b-a)*2.5};
+  const [w0,w1]=firstLast('w'),wr=which==='start'?w0:w1,bmi=wr&&S.profile.h?wr/((H/100)**2):null;
+  const est=(f,byBmi,fb)=>val(f)??(bmi?byBmi(bmi):fb);
+  const taille=W?est('taille',b=>2.4*b+22,78):est('taille',b=>2.6*b+28,92),brust=W?est('brust',b=>2.1*b+46,94):est('brust',b=>2.2*b+46,102),bauch=val('bauch')??taille*(W?1.08:1.04);
+  const huefte=est('huefte',W?b=>2.3*b+48:b=>2.2*b+45,Math.max(bauch*1.02,taille*1.08));
+  const olL=val('olL')??val('olR')??(bmi?(W?1.5*bmi+22:1.4*bmi+22):(W?58:58)),olR=val('olR')??olL;
+  const oaL=val('oaL')??val('oaR')??(bmi?(W?.9*bmi+7:.9*bmi+10):(W?28:32)),oaR=val('oaR')??oaL;
+  const wade=est('wade',b=>.75*b+18,(olL+olR)/2*.64),hals=W?est('hals',b=>.45*b+22,33):est('hals',b=>.5*b+25,39);
+  return{W,H,brust,taille,bauch,huefte,olL,olR,oaL,oaR,wade,hals};
+}
+/* Landmarks as fraction of body height, measured from the top of the head */
+const LM={neck:.135,sh:.205,arm:.27,chest:.30,waist:.40,belly:.45,hip:.52,crotch:.56,thigh:.6,knee:.735,calf:.80,ankle:.95,elbow:.40,wrist:.515};
+/* Monotone cubic interpolation: smooth, never overshoots between knots */
+function mono(xs,ys){
+  const n=xs.length,d=[],m=[];
+  for(let i=0;i<n-1;i++)d.push((ys[i+1]-ys[i])/(xs[i+1]-xs[i]));
+  m[0]=d[0];m[n-1]=d[n-2];
+  for(let i=1;i<n-1;i++)m[i]=d[i-1]*d[i]<=0?0:(d[i-1]+d[i])/2;
+  for(let i=0;i<n-1;i++){if(d[i]===0){m[i]=0;m[i+1]=0;continue}const a=m[i]/d[i],b=m[i+1]/d[i],h=a*a+b*b;if(h>9){const t=3/Math.sqrt(h);m[i]=t*a*d[i];m[i+1]=t*b*d[i]}}
+  return x=>{if(x<=xs[0])return ys[0];if(x>=xs[n-1])return ys[n-1];let i=0;while(x>xs[i+1])i++;const h=xs[i+1]-xs[i],t=(x-xs[i])/h,t2=t*t,t3=t2*t;return(2*t3-3*t2+1)*ys[i]+(t3-2*t2+t)*h*m[i]+(-2*t3+3*t2)*ys[i+1]+(t3-t2)*h*m[i+1]};
+}
+function derive(D){
+  const {H}=D,E=(C,k)=>Math.max(C,1)/(Math.PI*Math.sqrt(2*(1+1/(k*k)))),y=f=>f*H;
+  const W=D.W,G={H,y,W};
+  const k=W?[1.22,1.36,1.28,1.46]:[1.4,1.3,1.2,1.38];
+  G.chestA=E(D.brust,k[0]);G.chestB=G.chestA/k[0];
+  G.waistA=E(D.taille,k[1]);G.waistB=G.waistA/k[1];
+  G.bellyA=E(D.bauch,k[2]);G.bellyB=G.bellyA/k[2];
+  G.hipA=E(D.huefte,k[3]);G.hipB=G.hipA/k[3];
+  const ol=(D.olL+D.olR)/2,oa=(D.oaL+D.oaR)/2;
+  G.thighA=E(ol,1.08);G.thighB=G.thighA/1.08;
+  G.kneeA=E(ol*.66,1.05);G.calfA=E(D.wade,1.05);G.ankleA=E(D.wade*.6,1.1);
+  G.uaA=E(oa,1.05);G.elbowA=G.uaA*.8;G.faA=G.uaA*.88;G.wristA=G.uaA*.52;
+  G.neckR=D.hals/(2*Math.PI);G.handW=H*.026;G.footW=H*.031;
+  G.J=W?G.chestA*.93+G.uaA*.62:G.chestA+G.uaA*.72;G.sh=G.J+G.uaA*(W?.4:.55);
+  G.lx=Math.max(G.hipA-G.thighA*.95,G.thighA+.4);
+  const hipOut=Math.max(G.hipA,G.lx+G.thighA);
+  /* side profile (half width) and depth of the trunk, smooth through the landmarks */
+  G.wy=mono([.262,LM.chest,.35,LM.waist,LM.belly,LM.hip,LM.crotch],[G.chestA*.97,G.chestA,(G.chestA*.55+G.waistA*.45),G.waistA,G.bellyA,G.hipA,hipOut*.99]);
+  G.dy=mono([.262,LM.chest,LM.waist,LM.belly,LM.hip,LM.crotch],[G.chestB*.95,G.chestB,G.waistB,G.bellyB,G.hipB,G.hipB*.92]);
+  G.zy=W?mono([.25,LM.chest,.35,LM.waist,LM.belly,LM.hip],[0,G.chestB*.14,0,0,(G.bellyB-G.waistB)*.5,0]):mono([LM.chest,LM.waist,LM.belly,LM.hip],[0,0,(G.bellyB-G.waistB)*.55,0]);
+  const side=Math.max(hipOut,G.bellyA,G.waistA);
+  G.wx=side+1.4+Math.max(G.wristA,G.handW*.9);
+  G.ex=Math.max((G.J+G.wx)/2,Math.max(G.waistA,G.bellyA)+1+G.elbowA);
+  G.fx=Math.max(G.ex+(G.wx-G.ex)*.3,G.bellyA+.6+G.faA);
+  return G;
+}
+function bez(p0,p1,p2,p3,n){const o=[];for(let i=1;i<=n;i++){const t=i/n,u=1-t;o.push([u*u*u*p0[0]+3*u*u*t*p1[0]+3*u*t*t*p2[0]+t*t*t*p3[0],u*u*u*p0[1]+3*u*u*t*p1[1]+3*u*t*t*p2[1]+t*t*t*p3[1]])}return o}
+function outline(G){
+  const {y,neckR,sh,J,uaA,ex,elbowA,fx,faA,wx,wristA,handW,chestA,lx,thighA,kneeA,calfA,ankleA,footW,wy}=G;
+  const n0=[neckR*1.07,y(.15)];
+  const R=[[neckR*.92,y(.095)],[neckR,y(.125)],n0,
+    ...bez(n0,[neckR+(sh-neckR)*.45,y(.158)],[sh-uaA*.5,y(.168)],[sh,y(.2)],6),
+    [sh+uaA*.05,y(.225)],[J+uaA,y(LM.arm)],[ex+elbowA,y(LM.elbow)],[fx+faA,y(.445)],[wx+wristA,y(LM.wrist)],
+    [wx+handW,y(.555)],[wx+handW*.75,y(.6)],[wx+handW*.1,y(.618)],
+    [wx-handW*.6,y(.605)],[wx-handW*.9,y(.557)],[wx-wristA,y(LM.wrist)],[fx-faA,y(.445)],[ex-elbowA,y(LM.elbow)],[chestA+.5,y(.32)],[chestA*.95,y(.268)]];
+  for(let f=.28;f<LM.crotch-.001;f+=.012)R.push([wy(f),y(f)]);
+  R.push([wy(LM.crotch),y(LM.crotch)],
+    [lx+thighA*.93,y(.63)],[lx+kneeA*1.06,y(.71)],[lx+kneeA,y(LM.knee)],[lx+calfA*1.03,y(LM.calf)],[lx+ankleA*1.25,y(.9)],[lx+ankleA,y(.945)],
+    [lx+ankleA*1.2,y(.975)],[lx+footW,y(.993)],[lx+footW*.5,y(1)],[lx-ankleA*.9,y(1)],[lx-ankleA*1.1,y(.985)],
+    [lx-ankleA,y(.945)],[lx-ankleA*1.12,y(.9)],[lx-calfA*.9,y(.79)],[lx-kneeA*.95,y(LM.knee)],[lx-thighA*.85,y(.64)],[Math.max(lx-thighA*.95,.6),y(.585)],[0,y(.572)]);
+  return[...R,...R.slice(0,-1).reverse().map(([a,b])=>[-a,b])];
+}
+const AV={top:14,h:318,cx:150};
+function avPath(G,av=AV){
+  const s=av.h/G.H,P=([x,y])=>[av.cx+x*s,av.top+y*s];
+  const hx=av.cx,hy=av.top+G.y(.062)*s,rx=G.H*(G.W?.043:.045)*s,ry=G.y(G.W?.059:.062)*s;
+  const hair=G.W?`<path d="M${hx-rx*1.16} ${hy+ry*1.05} C${hx-rx*1.32} ${hy+ry*.2} ${hx-rx*1.3} ${hy-ry*1.18} ${hx} ${hy-ry*1.12} C${hx+rx*1.3} ${hy-ry*1.18} ${hx+rx*1.32} ${hy+ry*.2} ${hx+rx*1.16} ${hy+ry*1.05} Q${hx+rx*.9} ${hy+ry*1.2} ${hx+rx*.7} ${hy+ry*.9} L${hx-rx*.7} ${hy+ry*.9} Q${hx-rx*.9} ${hy+ry*1.2} ${hx-rx*1.16} ${hy+ry*1.05}Z" style="fill:color-mix(in srgb,var(--w) 45%,var(--bg));stroke:none"/>`:'';
+  return{body:smooth(outline(G).map(P),true,.45),head:hair+`<ellipse cx="${hx}" cy="${hy}" rx="${rx}" ry="${ry}"/>`,s,P};
+}
+/* where each measure is taken: [y-fraction, x-center(cm), half-width(cm)] */
+function spot(G,f){
+  const s={brust:[LM.chest,0,G.wy(LM.chest)],taille:[LM.waist,0,G.wy(LM.waist)],bauch:[LM.belly,0,G.wy(LM.belly)],huefte:[LM.hip,0,G.wy(LM.hip)],
+    olL:[LM.thigh,G.lx,G.thighA*.92],olR:[LM.thigh,-G.lx,G.thighA*.92],oaL:[LM.arm,G.J+(G.ex-G.J)*.2,G.uaA],oaR:[LM.arm,-(G.J+(G.ex-G.J)*.2),G.uaA],
+    wade:[LM.calf,-G.lx,G.calfA*1.02],hals:[LM.neck,0,G.neckR*1.02]};
+  return s[f];
+}
+function renderAvatar(){
+  const ks=mkeys(),svg=$('#avatar');
+  const gs=derive(dims('start')),gn=derive(dims('now')),A=avPath(gs),B=avPath(gn);
+  let s='';
+  if(ks.length>1)s+=`<g style="fill:var(--line)"><path d="${A.body}"/>${A.head}</g>`;
+  s+=`<g style="fill:color-mix(in srgb,var(--w) 24%,var(--bg));stroke:var(--w)" stroke-width="1.1" stroke-linejoin="round"><path d="${B.body}"/>${B.head}</g>`;
+  const G=gn,P=B.P,pt=f=>{const[yy,cx,hw]=spot(G,f);return P([cx+(cx<0?-hw:hw)*(cx===0?1:1),G.y(yy)])};
+  const anchor=(f,side)=>{const[yy,cx,hw]=spot(G,f);return P([cx===0?side*hw:cx+Math.sign(cx)*hw,G.y(yy)])};
+  const place=(list,side)=>{
+    const items=list.filter(f=>firstLast(f)[1]!=null).map(f=>{const[x,yy]=anchor(f,side);return{f,x,y:yy,ly:yy}}).sort((a,b)=>a.y-b.y);
+    for(let i=1;i<items.length;i++)items[i].ly=Math.max(items[i].ly,items[i-1].ly+27);
+    const over=items.length?items[items.length-1].ly-330:0;if(over>0)items.forEach(it=>it.ly-=over);
+    for(let i=items.length-2;i>=0;i--)items[i].ly=Math.min(items[i].ly,items[i+1].ly-27);
+    return items.map(it=>{const[a,b]=firstLast(it.f),dl=b-a,tx=side>0?296:4,anc=side>0?'end':'start',ex=side>0?236:64;
+      return`<polyline points="${it.x},${it.y} ${(it.x+ex)/2},${it.ly} ${ex},${it.ly}" fill="none" stroke="var(--mute)" stroke-opacity=".45" stroke-width=".8"/><circle cx="${it.x}" cy="${it.y}" r="1.8" fill="var(--ink)"/><text x="${tx}" y="${it.ly-2}" text-anchor="${anc}">${esc(ML[it.f])}</text><text class="d${ks.length>1&&dl<0?' down':''}" x="${tx}" y="${it.ly+10}" text-anchor="${anc}">${ks.length>1?esc(sg(dl))+' cm':esc(de(b))+' cm'}</text>`}).join('');
+  };
+  s+=place(['oaL','brust','taille','bauch','huefte','olL'],1)+place(['hals','oaR','olR','wade'],-1);
+  const [wa,wb]=firstLast('w');
+  if(wb!=null)s+=`<text x="${AV.cx}" y="350" text-anchor="middle" class="d${ks.length>1&&wb<wa?' down':''}">${ks.length>1?'Gewicht '+esc(sg(wb-wa))+' kg':esc(de(wb))+' kg'}</text>`;
+  svg.innerHTML=s;
+  const miss=missing3D();
+  $('#v3d').disabled=miss.length>0;
+  $('#v3d-note').textContent=miss.length?'3D wird frei, sobald '+miss.join(', ').replace(/, ([^,]*)$/,' und $1')+' eingetragen '+(miss.length>1?'sind':'ist')+'.':'';
+  if(view3d&&miss.length)setView(false);
+  $('#av-note').textContent=!ks.length?'Trag deine ersten Maße ein. Dann formt sich der Avatar nach deinen Werten.':ks.length===1?'Das ist deine Ausgangsform. Ab der nächsten Messung siehst du in Grau, wo du gestartet bist.':'Grau: deine Form am Start. Veränderungen sind zur besseren Sichtbarkeit leicht verstärkt dargestellt.';
+  if(!S.profile.h)$('#av-note').textContent+=' Trag im Profil deine Größe ein, damit die Proportionen stimmen.';
+  svg.setAttribute('aria-label','Avatar: '+MF.filter(f=>firstLast(f)[1]!=null).map(f=>{const[a,b]=firstLast(f);return ML[f]+' '+(ks.length>1?sg(b-a):de(b))+unit(f)}).join(', '));
+  if(view3d)render3D();
+}
+function missing3D(){
+  const m=[['huefte','Hüfte'],['wade','Wade'],['hals','Hals']].filter(([f])=>firstLast(f)[1]==null).map(x=>x[1]);
+  if(!S.profile.h)m.push('deine Größe (Profil)');
+  return m;
+}
+
+/* 3D */
+let view3d=false,T3=null,threeP=null;
+function loadThree(){
+  if(window.THREE)return Promise.resolve();
+  if(!threeP)threeP=new Promise((ok,bad)=>{const load=(u,alt)=>{const sc=document.createElement('script');sc.src=u;sc.onload=ok;sc.onerror=()=>{sc.remove();if(alt)load(alt);else{threeP=null;bad()}};document.head.appendChild(sc)};load('vendor/three.min.js','https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js')});
+  return threeP;
+}
+function setView(on){
+  view3d=on;
+  try{localStorage.setItem('tagesringe-view',on?'3d':'2d')}catch(e){}
+  $('#v2d').setAttribute('aria-pressed',!on);$('#v3d').setAttribute('aria-pressed',on);
+  $('#avatar').classList.toggle('hide',on);$('#av3d').classList.toggle('hide',!on);
+  if(on)render3D();
+}
+function loft(TH,rings,N=40,dome=[1,1],dk=.75,sub=5){
+  const keys=['y','x','z','a','b','p','c'],R=rings.map(r=>({x:0,z:0,b:r.a,p:2,c:0,...r}));
+  const cap=(r,dir)=>{const d=Math.max(r.a,r.b)*dk*dir;return[{...r,y:r.y+d*.55,a:r.a*.82,b:r.b*.82,p:2},{...r,y:r.y+d*.9,a:r.a*.42,b:r.b*.42,p:2},{...r,y:r.y+d,a:r.a*.05,b:r.b*.05,p:2}]};
+  if(dome[0])R.unshift(...cap(R[0],1).reverse());
+  if(dome[1])R.push(...cap(R[R.length-1],-1));
+  const dense=[];
+  for(let i=0;i<R.length-1;i++){
+    const p0=R[Math.max(i-1,0)],p1=R[i],p2=R[i+1],p3=R[Math.min(i+2,R.length-1)];
+    for(let s=0;s<sub;s++){const t=s/sub,o={};keys.forEach(k=>{o[k]=.5*((2*p1[k])+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t*t+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t*t*t)});dense.push(o)}
+  }
+  dense.push(R[R.length-1]);
+  const pos=[],idx=[];
+  dense.forEach(r=>{for(let j=0;j<N;j++){const th=j/N*Math.PI*2,c=Math.cos(th),s=Math.sin(th);
+    if(r.c>.05){const A=c*c/(r.a*r.a)+s*s/(r.b*r.b);let t=0;for(const cx of[-r.c,r.c]){const B=-2*cx*c/(r.a*r.a),C=cx*cx/(r.a*r.a)-1,D=B*B-4*A*C;if(D>=0)t=Math.max(t,(-B+Math.sqrt(D))/(2*A))}pos.push(r.x+t*c,r.y,r.z+t*s)}
+    else{const e=2/Math.max(r.p,1.2);pos.push(r.x+r.a*Math.sign(c)*Math.abs(c)**e,r.y,r.z+r.b*Math.sign(s)*Math.abs(s)**e)}}});
+  for(let i=0;i<dense.length-1;i++)for(let j=0;j<N;j++){const a=i*N+j,b=i*N+(j+1)%N,c=a+N,d=b+N;idx.push(a,c,b,b,c,d)}
+  const fan=(ri,flip)=>{const r=dense[ri],ci=pos.length/3;pos.push(r.x,r.y,r.z);for(let j=0;j<N;j++){const a=ri*N+j,b=ri*N+(j+1)%N;flip?idx.push(ci,b,a):idx.push(ci,a,b)}};
+  fan(0,false);fan(dense.length-1,true);
+  const g=new TH.BufferGeometry();g.setAttribute('position',new TH.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g;
+}
+function bodyGroup(TH,G,mat){
+  const H=G.H,Y=f=>H-f*H,grp=new TH.Group(),add=g=>{const m=new TH.Mesh(g,mat);grp.add(m);return m};
+  /* trunk: neck, sloping shoulders, then many rings following the smooth side and depth profiles; below the hip the section splits into two legs */
+  const T=[{y:Y(.095),a:G.neckR*.95,b:G.neckR*.95},{y:Y(.125),a:G.neckR,b:G.neckR},{y:Y(.15),a:G.neckR*1.1,b:G.neckR*1.06},
+    {y:Y(.168),a:G.neckR+(G.sh-G.neckR)*.5,b:G.chestB*.62,p:2.3},{y:Y(.19),a:G.J*.97,b:G.chestB*.78,p:2.4},{y:Y(.225),a:G.chestA*1.02,b:G.chestB*.92,p:2.4}];
+  for(let f=.262;f<=.49;f+=.019)T.push({y:Y(f),a:G.wy(f),b:G.dy(f),z:G.zy(f),p:2.3});
+  const wh=G.wy(.505);
+  const wc=G.wy(.545);
+  T.push({y:Y(.505),a:wh*.82,c:wh*.18,b:G.dy(.505),z:G.zy(.505)},{y:Y(LM.hip),a:G.hipA*.66,c:G.hipA*.34,b:G.hipB},{y:Y(.545),a:wc*.56,c:wc*.44,b:(G.hipB*.6+G.thighB*.4)},{y:Y(.575),a:G.thighA*1.02,c:G.thighA*.94,b:G.thighB*1.02});
+  add(loft(TH,T,48,[0,0],.75,4));
+  for(const s of[-1,1]){
+    add(loft(TH,[
+      {y:Y(.575),x:s*G.thighA*.94,a:G.thighA*1.02,b:G.thighB*1.02},{y:Y(.61),x:s*(G.thighA*.94+G.lx)/2,a:G.thighA*.97,b:G.thighB*.97},{y:Y(.65),x:s*G.lx,a:G.thighA*.88,b:G.thighB*.88},
+      {y:Y(LM.knee),x:s*G.lx,a:G.kneeA*1.02,b:G.kneeA*.97},
+      {y:Y(LM.calf),x:s*G.lx,z:-.8,a:G.calfA,b:G.calfA},{y:Y(.9),x:s*G.lx,a:G.ankleA*1.25,b:G.ankleA*1.15},{y:Y(.955),x:s*G.lx,a:G.ankleA,b:G.ankleA}
+    ],36,[0,1]));
+    add(loft(TH,[
+      {y:Y(.195),x:s*(G.J-G.uaA*.1),a:G.uaA*1.12,b:G.uaA*1.08},{y:Y(LM.arm),x:s*(G.J+(G.ex-G.J)*.2),a:G.uaA,b:G.uaA*.95},{y:Y(.34),x:s*(G.J+(G.ex-G.J)*.65),a:G.uaA*.92,b:G.uaA*.9},
+      {y:Y(LM.elbow),x:s*G.ex,a:G.elbowA,b:G.elbowA},{y:Y(.445),x:s*G.fx,a:G.faA,b:G.faA*.85},{y:Y(LM.wrist),x:s*G.wx,a:G.wristA,b:G.wristA*.72},
+      {y:Y(.54),x:s*G.wx,a:G.handW*.85,b:G.wristA*.7},{y:Y(.58),x:s*G.wx,a:G.handW*.9,b:G.wristA*.6},{y:Y(.605),x:s*G.wx,a:G.handW*.62,b:G.wristA*.5}
+    ],28,[1,1],.85));
+    const foot=add(new TH.SphereGeometry(1,24,16));foot.scale.set(G.footW*.55,H*.02,H*.056);foot.position.set(s*G.lx,Y(.985),H*.026);
+  }
+  const head=add(new TH.SphereGeometry(1,32,24));head.scale.set(H*(G.W?.043:.045),H*(G.W?.059:.062),H*(G.W?.052:.054));head.position.set(0,Y(.062),.6);
+  if(G.W){const hm=mat.clone();if(hm.isMeshStandardMaterial)hm.color.setHex(0x3a86c4);
+    const h1=new TH.Mesh(new TH.SphereGeometry(1,32,24),hm);h1.scale.set(H*.048,H*.063,H*.055);h1.position.set(0,Y(.056),-1.9);grp.add(h1);
+    const h2=new TH.Mesh(new TH.SphereGeometry(1,24,16),hm);h2.scale.set(H*.044,H*.045,H*.028);h2.position.set(0,Y(.095),-H*.03);grp.add(h2);}
+  return grp;
+}
+async function render3D(){
+  const box=$('#av3d'),cv=$('#av3d canvas');
+  try{await loadThree()}catch(e){$('#v3d-note').textContent='3D konnte nicht geladen werden. Prüf deine Internetverbindung.';setView(false);return}
+  const TH=window.THREE;
+  if(!T3){
+    const r=new TH.WebGLRenderer({canvas:cv,antialias:true,alpha:true});r.setPixelRatio(Math.min(devicePixelRatio,2));
+    const sc=new TH.Scene(),cam=new TH.PerspectiveCamera(26,1,1,2000);
+    sc.add(new TH.HemisphereLight(0xffffff,0x3a4250,.85));
+    const d1=new TH.DirectionalLight(0xffffff,.75);d1.position.set(1,1.6,2.2);sc.add(d1);
+    const d2=new TH.DirectionalLight(0xbfe3ff,.35);d2.position.set(-2,.5,-1.5);sc.add(d2);
+    const pivot=new TH.Group();sc.add(pivot);
+    T3={r,sc,cam,pivot,rot:.45,draw(){pivot.rotation.y=T3.rot;r.render(sc,cam)}};
+    const size=()=>{const w=box.clientWidth||320,h=box.clientHeight||440;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();T3.draw()};
+    T3.size=size;new ResizeObserver(size).observe(box);
+    let sx=null,sr=0;
+    cv.addEventListener('pointerdown',e=>{sx=e.clientX;sr=T3.rot;cv.setPointerCapture(e.pointerId)});
+    cv.addEventListener('pointermove',e=>{if(sx==null)return;T3.rot=sr+(e.clientX-sx)*.012;T3.draw()});
+    const up=()=>{sx=null};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+  }
+  const {pivot,cam}=T3;
+  while(pivot.children.length){const c=pivot.children.pop();c.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
+  const gn=derive(dims('now')),gs=derive(dims('start')),H=gn.H;
+  const body=bodyGroup(TH,gn,new TH.MeshStandardMaterial({color:0x5fb6f2,roughness:.55,metalness:.04}));
+  pivot.add(body);
+  if(mkeys().length>1){const ghost=bodyGroup(TH,gs,new TH.MeshBasicMaterial({color:0x9aa1ac,transparent:true,opacity:.16,depthWrite:false}));ghost.renderOrder=2;pivot.add(ghost)}
+  pivot.position.y=-H/2;
+  cam.position.set(0,H*.02,H*2.55);cam.lookAt(0,0,0);
+  T3.size();
+}
+
+let chartF='w';
+function renderChips(){
+  const av=MF.filter(f=>firstLast(f)[1]!=null);
+  if(av.length&&!av.includes(chartF))chartF=av[0];
+  $('#chips').innerHTML=(av.length?av:MF).map(f=>`<button data-chart="${f}" aria-pressed="${f===chartF}">${ML[f]}</button>`).join('');
+}
+function drawChart(){
+  const svg=$('#chart'),W=svg.clientWidth||320,H=220,f=chartF;
+  const pts=mkeys().filter(k=>S.measures[k][f]!=null).map(k=>({k,t:pd(k).getTime(),v:S.measures[k][f]}));
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  if(!pts.length){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle">Noch keine Werte für ${esc(ML[f])}</text>`;$('#chart-note').textContent='';return}
+  const goal=f==='w'&&S.profile.goal?S.profile.goal:null;
+  let lo=Math.min(...pts.map(p=>p.v)),hi=Math.max(...pts.map(p=>p.v));
+  if(goal!=null){lo=Math.min(lo,goal);hi=Math.max(hi,goal)}
+  const padv=Math.max((hi-lo)*.15,f==='w'?1:1);lo-=padv;hi+=padv;
+  const L=36,Rr=14,T=16,B=26,t0=pts[0].t,t1=pts[pts.length-1].t,span=Math.max(t1-t0,1);
+  const X=t=>pts.length===1?(L+W-Rr)/2:L+(t-t0)/span*(W-L-Rr),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  let s='';
+  for(let i=0;i<=3;i++){const v=lo+(hi-lo)*i/3,y=Y(v);s+=`<line x1="${L}" x2="${W-Rr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${esc(de(v,0))}</text>`}
+  if(goal!=null)s+=`<line x1="${L}" x2="${W-Rr}" y1="${Y(goal)}" y2="${Y(goal)}" stroke="var(--good)" stroke-dasharray="4 4"/><text x="${W-Rr}" y="${Y(goal)-5}" text-anchor="end" style="fill:var(--good)">Ziel ${esc(de(goal))} kg</text>`;
+  const line=pts.map(p=>[X(p.t),Y(p.v)]);
+  if(line.length>1){
+    const dpath=smooth(line,false);
+    s+=`<defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--w)" stop-opacity=".22"/><stop offset="1" stop-color="var(--w)" stop-opacity="0"/></linearGradient></defs>`;
+    s+=`<path d="${dpath}L${line[line.length-1][0]} ${H-B}L${line[0][0]} ${H-B}Z" fill="url(#cg)"/><path d="${dpath}" fill="none" stroke="var(--w)" stroke-width="1.8" stroke-linecap="round"/>`;
+  }
+  s+=line.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="var(--bg)" stroke="var(--w)" stroke-width="1.5"/>`).join('');
+  const lp=pts[pts.length-1],[lx,ly]=line[line.length-1];
+  s+=`<text class="lbl" x="${Math.min(lx,W-Rr)}" y="${ly-9}" text-anchor="${pts.length>1?'end':'middle'}">${esc(de(lp.v))}${unit(f)}</text>`;
+  s+=`<text x="${line[0][0]}" y="${H-8}" text-anchor="${pts.length>1?'start':'middle'}">${esc(fmtS(pts[0].k))}</text>`;
+  if(pts.length>1)s+=`<text x="${lx}" y="${H-8}" text-anchor="end">${esc(fmtS(lp.k))}</text>`;
+  svg.innerHTML=s;
+  const dl=lp.v-pts[0].v;
+  $('#chart-note').textContent=pts.length>1?`${ML[f]}: ${sg(dl)}${unit(f)} in ${Math.round((lp.t-pts[0].t)/864e5)} Tagen (${pts.length} Messungen)`:'Ab der zweiten Messung siehst du hier deinen Verlauf.';
+}
+new ResizeObserver(()=>drawChart()).observe($('#chart'));
+
+function renderBody(){
+  const ks=mkeys();
+  $('#mtable tbody').innerHTML=ks.slice().reverse().map(k=>{const m=S.measures[k];return`<tr><td>${esc(fmtD(k))}</td>${MF.map(f=>`<td>${esc(de(m[f]))}</td>`).join('')}</tr>`}).join('');
+  $('#m-empty').classList.toggle('hide',ks.length>0);
+  renderAvatar();renderChips();drawChart();
+  if(!ks.length){$('#figs').innerHTML='<div style="grid-column:1/-1"><span>Noch keine Messungen.</span></div>';$('#since').textContent='';return}
+  $('#since').textContent='seit '+fmtD(ks[0]);
+  const p=S.profile,lw=firstLast('w')[1];
+  let out='';
+  if(lw&&p.goal){const r=lw-p.goal;out+=`<div><span>Bis zum Ziel</span><b>${r>0?esc(de(r))+' kg':'erreicht'}</b><span>Ziel ${esc(de(p.goal))} kg</span></div>`}
+  out+=MF.map(f=>{const [a,b]=firstLast(f);if(b==null)return'';const dl=b-a;return`<div class="${dl<0?'down':''}"><span>${ML[f]}</span><b>${esc(sg(dl))}${unit(f)}</b><span>jetzt ${esc(de(b))}${unit(f)}</span></div>`}).join('');
+  if(lw&&p.h){const bmi=lw/((p.h/100)**2);out+=`<div><span>BMI</span><b>${esc(de(bmi))}</b><span>aus ${esc(de(lw))} kg, ${esc(p.h)} cm</span></div>`}
+  $('#figs').innerHTML=out;
+}
+function fillProfile(){
+  const p=S.profile;
+  $('#p-nm').value=p.nm||'';$('#p-sex').value=p.sex==='w'?'w':'m';$('#p-age').value=p.age??'';$('#p-h').value=p.h??'';$('#p-goal').value=p.goal??'';
+  $('#p-wg').value=p.wg;$('#p-tg').value=p.tg;$('#p-sg').value=p.sg;
+}
+function renderAll(){renderToday();renderBody();fillProfile()}
+
+/* Tabs */
+function show(t){
+  ['heute','training','koerper'].forEach(n=>$('#tab-'+n).classList.toggle('hide',n!==t));
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===t));
+  scrollTo(0,0);if(t==='koerper')drawChart();
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.tab)show(b.dataset.tab);
+  if(b.dataset.go)show(b.dataset.go);
+  if(b.dataset.start)startWO(b.dataset.start);
+  if(b.id==='v2d')setView(false);
+  if(b.id==='v3d'&&!b.disabled)setView(true);
+  if(b.dataset.chart){chartF=b.dataset.chart;renderChips();drawChart()}
+  if(b.dataset.g!=null){const i=+b.dataset.g;setDay(d=>{d.water=i<d.water?i:i+1})}
+});
+$('#w-plus').onclick=()=>setDay(d=>{d.water++});
+$('#w-minus').onclick=()=>setDay(d=>{d.water=Math.max(0,d.water-1)});
+$('#s-add').onclick=()=>setDay(d=>{d.steps+=1000});
+$('#steps').addEventListener('change',e=>{const n=Math.max(0,Math.round(num(e.target.value)||0));setDay(d=>{d.steps=n})});
+$('#p-pause').onclick=()=>{if(!P)return;P.paused=!P.paused;$('#p-pause').textContent=P.paused?'Weiter':'Pause'};
+$('#p-skip').onclick=()=>{if(P)next()};
+$('#p-close').onclick=closePlayer;
+/* Measuring guide */
+const GS=[
+  {f:'date',t:'Datum',d:'Für welchen Tag misst du? Am besten immer am gleichen Wochentag, morgens vor dem Frühstück.'},
+  {f:'w',t:'Gewicht',d:'Morgens nach dem Toilettengang und vor dem Frühstück wiegen, möglichst ohne Kleidung.'},
+  {f:'brust',t:'Brustumfang',d:'Maßband unter den Achseln um die breiteste Stelle der Brust führen, etwa auf Höhe der Brustwarzen. Arme locker hängen lassen, normal ausatmen.'},
+  {f:'taille',t:'Taillenumfang',d:'An der schmalsten Stelle zwischen unterster Rippe und Beckenknochen messen, meist etwas über dem Bauchnabel. Entspannt ausatmen, Bauch nicht einziehen.'},
+  {f:'bauch',t:'Bauchumfang',d:'Genau auf Höhe des Bauchnabels waagerecht um den Körper messen. Locker stehen und normal ausatmen.'},
+  {f:'huefte',t:'Hüftumfang',d:'An der breitesten Stelle des Pos messen, Füße zusammen. Das Band überall waagerecht halten.'},
+  {f:'olL',t:'Oberschenkel links',d:'An der dicksten Stelle messen, etwa eine Handbreit unter dem Schritt. Gewicht auf beide Beine verteilen, Muskeln locker.'},
+  {f:'olR',t:'Oberschenkel rechts',d:'Wie links: dickste Stelle, etwa eine Handbreit unter dem Schritt.'},
+  {f:'oaL',t:'Oberarm links',d:'Arm locker hängen lassen. In der Mitte zwischen Schulter und Ellbogen an der dicksten Stelle messen.'},
+  {f:'oaR',t:'Oberarm rechts',d:'Wie links: Arm locker hängen lassen, Mitte zwischen Schulter und Ellbogen.'},
+  {f:'wade',t:'Wadenumfang',d:'Im Stehen an der dicksten Stelle der Wade messen. Immer dasselbe Bein nehmen, zum Beispiel rechts.'},
+  {f:'hals',t:'Halsumfang',d:'Direkt unterhalb des Kehlkopfs messen, das Band hinten etwas höher als vorn. Kopf gerade halten.'}
+];
+let GI=0,draft={},gDate=today();
+function figGuide(f){
+  const G=derive(dims('now')),av={top:12,h:318,cx:150},B=avPath(G,av);
+  let s=`<g style="fill:color-mix(in srgb,var(--w) ${f==='date'?24:14}%,var(--bg));stroke:var(--w)" stroke-width="1" stroke-opacity="${f==='date'?1:.55}"><path d="${B.body}"/>${B.head}</g>`;
+  if(f==='w'){const y=av.top+G.H*B.s+4;s+=`<rect x="${av.cx-46}" y="${y-2}" width="92" height="10" rx="3" fill="none" stroke="var(--t)" stroke-width="1.6"/><text x="${av.cx}" y="${y+24}" text-anchor="middle" style="fill:var(--t)">Waage</text>`}
+  else if(f!=='date'){
+    const[yy,cx,hw]=spot(G,f),[px,py]=B.P([cx,G.y(yy)]),rx=hw*B.s+4,ry=Math.max(3,rx*.2);
+    s+=`<path d="M${px-rx} ${py} A${rx} ${ry} 0 0 1 ${px+rx} ${py}" fill="none" stroke="var(--t)" stroke-width="1.4" stroke-dasharray="3 3" opacity=".7"/>`;
+    s+=`<path class="tape" d="M${px-rx} ${py} A${rx} ${ry} 0 0 0 ${px+rx} ${py}" fill="none" stroke="var(--t)" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="10 4"/>`;
+    const L=cx<0,ex=L?10:290;
+    s+=`<line x1="${L?px-rx:px+rx}" y1="${py}" x2="${ex}" y2="${py}" stroke="var(--t)" stroke-width=".8"/><text x="${ex}" y="${py-6}" text-anchor="${L?'start':'end'}" style="fill:var(--t)">${esc(GS[GI].t)}</text>`;
+  }
+  s+=`<text x="150" y="346" text-anchor="middle" style="fill:var(--mute)">Ansicht von vorn</text>`;
+  $('#mfig').innerHTML=s;
+}
+function lastVal(f){const ks=mkeys().filter(k=>k!==gDate);for(let i=ks.length-1;i>=0;i--){const v=S.measures[ks[i]][f];if(v!=null)return[v,ks[i]]}return null}
+function showG(){
+  const st=GS[GI],inp=$('#g-in');
+  $('#g-step').textContent=(GI+1)+' / '+GS.length;
+  $('#g-bar').style.width=((GI+1)/GS.length*100)+'%';
+  $('#g-title').textContent=st.t;$('#g-desc').textContent=st.d;
+  if(st.f==='date'){inp.type='date';inp.value=gDate;$('#g-unit').textContent='';$('#g-last').textContent=S.measures[gDate]?'Für diesen Tag gibt es schon Werte. Du kannst sie ändern.':''}
+  else{inp.type='number';inp.step=st.f==='w'?'0.1':'0.5';inp.value=draft[st.f]??'';const lv=lastVal(st.f);inp.placeholder=lv?de(lv[0]):'';$('#g-unit').textContent=unit(st.f).trim();
+    $('#g-last').textContent=lv?'Zuletzt: '+de(lv[0])+unit(st.f)+' am '+fmtD(lv[1]):'Leer lassen, um diesen Wert zu überspringen.'}
+  $('#g-back').disabled=GI===0;
+  $('#g-next').textContent=GI===GS.length-1?'Speichern':'Weiter';
+  figGuide(st.f);
+}
+function takeG(){
+  const st=GS[GI],v=$('#g-in').value;
+  if(st.f==='date'){if(v&&v!==gDate){gDate=v;draft={...(S.measures[gDate]||{})}}}
+  else{const n=num(v);if(n!=null&&n>0)draft[st.f]=n;else delete draft[st.f]}
+}
+function openGuide(){
+  if(!ready)return;
+  gDate=today();draft={...(S.measures[gDate]||{})};GI=0;
+  $('#mguide').classList.remove('hide');document.body.style.overflow='hidden';showG();
+}
+function closeGuide(){$('#mguide').classList.add('hide');document.body.style.overflow=''}
+$('#m-open').onclick=openGuide;
+$('#g-close').onclick=closeGuide;
+$('#g-back').onclick=()=>{takeG();if(GI>0){GI--;showG()}};
+$('#g-next').onclick=()=>{
+  takeG();
+  if(GI<GS.length-1){GI++;showG();$('#g-in').focus();return}
+  const m={};MF.forEach(f=>{if(draft[f]!=null)m[f]=draft[f]});
+  if(!Object.keys(m).length){$('#g-last').textContent='Bitte mindestens einen Wert eintragen.';return}
+  S.measures[gDate]=m;persist('measures',gDate);renderBody();closeGuide();
+  $('#m-saved').textContent='Messung vom '+fmtD(gDate)+' gespeichert.';
+};
+$('#g-in').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#g-next').click()}});
+$('#pform').addEventListener('submit',e=>{
+  e.preventDefault();if(!ready)return;
+  const p=S.profile,g=id=>num($(id).value);
+  p.nm=$('#p-nm').value.trim();p.sex=$('#p-sex').value;p.age=g('#p-age');p.h=g('#p-h');p.goal=g('#p-goal');
+  p.wg=Math.min(20,Math.max(1,Math.round(g('#p-wg')||8)));p.tg=Math.min(90,Math.max(5,Math.round(g('#p-tg')||15)));p.sg=Math.max(1000,Math.round(g('#p-sg')||8000));
+  persist('profile');renderAll();$('#p-saved').textContent='Profil gespeichert.';
+});
+
+/* Start */
+renderWorkouts();
+local.load();renderAll();
+try{if(localStorage.getItem('tagesringe-view')==='3d'&&!missing3D().length)setView(true)}catch(e){}
+
+(async()=>{
+  let to;
+  const fallback=msg=>{ready=true;setStatus(msg)};
+  try{
+    if(!window.claude||!claude.use){fallback('Daten werden auf diesem Gerät gespeichert.');return}
+    to=setTimeout(()=>{if(!ready)fallback('Keine Verbindung. Daten werden vorerst auf diesem Gerät gespeichert.')},10000);
+    const [d,u]=await Promise.all([claude.use('db'),claude.use('user')]);
+    if(!d||!u){clearTimeout(to);fallback('Daten werden auf diesem Gerät gespeichert.');return}
+    const id=await u.id();base='data/users/'+id;
+    const [ps,dsn,ms]=await Promise.all([d.doc(base+'/profile').get(),d.collection(base+'/lists/days').get(),d.collection(base+'/lists/measures').get()]);
+    clearTimeout(to);
+    if(ps.exists)Object.assign(S.profile,ps.data());
+    dsn.docs.forEach(s=>{const v={...s.data()};const k=v.date||s.id;delete v.date;S.days[k]={water:0,steps:0,mins:0,...v,done:[...(v.done||[])]}});
+    ms.docs.forEach(s=>{const v={...s.data()};const k=v.date||s.id;delete v.date;S.measures[k]=v});
+    db=d;ready=true;local.save();renderAll();
+    setStatus('Deine Daten werden in deinem Konto gespeichert, nur für dich sichtbar.');
+  }catch(e){clearTimeout(to);fallback('Daten werden auf diesem Gerät gespeichert.')}
+})();
+}
+</script>
+<!-- GitHub-Pages-Paket: Sicherung, Wiederherstellung, Einrichtung beim ersten Start, Offline-Modus.
+     Arbeitet nur mit dem Speicherschlüssel tagesringe-v1 und dem Profilformular, das Datenformat bleibt unverändert. -->
+<style>
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.bk-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.bk-row button,.bk-row label.btn{flex:1 1 180px}
+label.btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:999px;min-height:44px;padding:0 18px;font-weight:400;font-size:15px;cursor:pointer}
+label.btn:focus-within{outline:2px solid var(--w);outline-offset:2px}
+.bk-ask{margin-top:12px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.bk-ask p{margin:0 0 10px;font-size:15px}
+.ob{position:fixed;inset:0;z-index:30;background:var(--bg);overflow:auto}
+.ob .in{max-width:520px;margin:0 auto;padding:28px 18px 40px}
+.ob svg{width:96px;height:96px;display:block;margin:0 0 14px}
+.ob h2{font-size:26px;font-weight:400;margin:0 0 6px}
+.ob .lead{color:var(--mute);margin:0 0 18px;font-size:15px}
+.ob .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ob label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.ob .wide{grid-column:1/-1}
+.ob .ctl{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
+.ob .ctl button{flex:1 1 160px}
+</style>
+<div class="ob hide" id="ob" role="dialog" aria-modal="true" aria-labelledby="ob-t">
+  <div class="in">
+    <svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88" fill="none" stroke="var(--w)" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="78 100" transform="rotate(-90 100 100)"/><circle cx="100" cy="100" r="70" fill="none" stroke="var(--t)" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="62 100" transform="rotate(-90 100 100)"/><circle cx="100" cy="100" r="52" fill="none" stroke="var(--s)" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="90 100" transform="rotate(-90 100 100)"/></svg>
+    <h2 id="ob-t">Willkommen bei Meine Tagesringe</h2>
+    <p class="lead">Ein paar Angaben, dann kann es losgehen. Alles bleibt nur in diesem Browser auf diesem Gerät gespeichert. Du kannst es später unter Körper › Profil ändern.</p>
+    <form id="ob-f">
+      <div class="grid">
+        <label class="wide">Vorname<input id="ob-nm" autocomplete="given-name"></label>
+        <label>Körperform<select id="ob-sex"><option value="m">Männlich</option><option value="w">Weiblich</option></select></label>
+        <label>Größe (cm)<input type="number" inputmode="numeric" id="ob-h" min="100" max="230"></label>
+        <label>Gläser Wasser / Tag<input type="number" inputmode="numeric" min="1" max="20" id="ob-wg" value="8"></label>
+        <label>Trainingsminuten / Tag<input type="number" inputmode="numeric" min="5" max="90" id="ob-tg" value="15"></label>
+        <label class="wide">Schritte / Tag<input type="number" inputmode="numeric" step="500" min="1000" id="ob-sg" value="8000"></label>
+      </div>
+      <div class="ctl">
+        <button type="button" id="ob-restore">Sicherung laden</button>
+        <button type="submit" class="pri">Los geht's</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(()=>{
+const LK='tagesringe-v1',DONE='tagesringe-setup',$=s=>document.querySelector(s);
+const inClaude=!!(window.claude&&claude.use);
+const pad=n=>String(n).padStart(2,'0'),now=new Date(),stamp=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const put=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
+
+/* Abschnitt "Sicherung" unter dem Profil */
+const prof=$('#pform')&&$('#pform').closest('section');
+if(!prof)return;
+const box=document.createElement('section');box.className='box';box.id='backup';
+box.innerHTML=`<h2>Sicherung</h2>
+<p class="note">Deine Einträge liegen nur in diesem Browser. Lade ab und zu eine Sicherung herunter, zum Beispiel bevor du den Browser-Verlauf löschst oder das Handy wechselst.</p>
+<div class="bk-row"><button type="button" id="bk-out">Daten exportieren</button>${inClaude?'':'<label class="btn">Daten importieren<input type="file" id="bk-in" accept=".json,application/json" class="vh"></label>'}</div>
+<div class="bk-ask hide" id="bk-ask" role="alertdialog" aria-labelledby="bk-q"><p id="bk-q"></p><div class="bk-row"><button type="button" id="bk-no">Abbrechen</button><button type="button" class="pri" id="bk-yes">Ersetzen</button></div></div>
+<p class="saved" id="bk-msg" aria-live="polite"></p>`;
+prof.after(box);
+const msg=t=>{$('#bk-msg').textContent=t};
+
+$('#bk-out').onclick=()=>{
+  const raw=get(LK);
+  if(!raw){msg('Noch keine Daten zum Sichern.');return}
+  let data;try{data=JSON.parse(raw)}catch(e){msg('Die gespeicherten Daten sind beschädigt.');return}
+  const file={app:'Meine Tagesringe',key:LK,exported:new Date().toISOString(),data};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(file,null,1)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='tagesringe-sicherung-'+stamp+'.json';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  msg('Sicherung heruntergeladen. Bewahr die Datei gut auf, sie enthält deine Körpermaße.');
+};
+
+/* Wiederherstellung: Datei prüfen, nachfragen, dann ersetzen und neu laden */
+let pending=null;
+function check(obj){
+  const d=obj&&obj.data&&typeof obj.data==='object'?obj.data:obj;
+  if(!d||typeof d!=='object'||Array.isArray(d))return null;
+  const isObj=v=>v&&typeof v==='object'&&!Array.isArray(v);
+  if(!isObj(d.days)&&!isObj(d.measures)&&!isObj(d.profile))return null;
+  return{profile:isObj(d.profile)?d.profile:{},days:isObj(d.days)?d.days:{},measures:isObj(d.measures)?d.measures:{}};
+}
+function readFile(f,then){
+  const r=new FileReader();
+  r.onload=()=>{let o=null;try{o=check(JSON.parse(r.result))}catch(e){}then(o)};
+  r.onerror=()=>then(null);r.readAsText(f);
+}
+function restore(d){
+  if(!put(LK,JSON.stringify(d)))return false;
+  put(DONE,'1');location.reload();return true;
+}
+const inp=$('#bk-in');
+if(inp)inp.onchange=()=>{
+  const f=inp.files[0];inp.value='';if(!f)return;
+  readFile(f,d=>{
+    if(!d){msg('Diese Datei ist keine Sicherung von Meine Tagesringe.');return}
+    pending=d;
+    const nd=Object.keys(d.days).length,nm=Object.keys(d.measures).length;
+    $('#bk-q').textContent=`Die Sicherung enthält ${nd} ${nd===1?'Tag':'Tage'} und ${nm} ${nm===1?'Messung':'Messungen'}. Sie ersetzt alle Daten, die jetzt in diesem Browser gespeichert sind.`;
+    $('#bk-ask').classList.remove('hide');msg('');$('#bk-yes').focus();
+  });
+};
+$('#bk-no').onclick=()=>{pending=null;$('#bk-ask').classList.add('hide')};
+$('#bk-yes').onclick=()=>{if(pending&&!restore(pending))msg('Speichern im Browser ist nicht möglich (privater Modus?).')};
+
+/* Einrichtung beim ersten Start: nur außerhalb von Claude und nur, wenn noch nichts gespeichert ist */
+if(!inClaude&&!get(LK)&&!get(DONE)){
+  const ob=$('#ob');ob.classList.remove('hide');document.body.style.overflow='hidden';
+  const close=()=>{ob.classList.add('hide');document.body.style.overflow='';put(DONE,'1')};
+  $('#ob-f').onsubmit=e=>{
+    e.preventDefault();
+    const map={nm:'#p-nm',sex:'#p-sex',h:'#p-h',wg:'#p-wg',tg:'#p-tg',sg:'#p-sg'};
+    for(const k in map){const src=$('#ob-'+k),dst=$(map[k]);if(src&&dst)dst.value=src.value}
+    $('#pform').requestSubmit();close();
+  };
+  const fi=document.createElement('input');fi.type='file';fi.accept='.json,application/json';
+  fi.onchange=()=>{const f=fi.files[0];if(!f)return;readFile(f,d=>{
+    if(!d){$('#ob-t').nextElementSibling.textContent='Diese Datei ist keine Sicherung von Meine Tagesringe.';return}
+    restore(d);
+  })};
+  $('#ob-restore').onclick=()=>fi.click();
+  setTimeout(()=>$('#ob-nm').focus(),50);
+}else put(DONE,'1');
+
+/* Offline-Modus */
+if(!inClaude&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))
+  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+})();
+</script>
+</body>
+</html>
