@@ -1184,7 +1184,8 @@ if(!inClaude&&!get(LK)&&!get(DONE)){
    Zurück in der App holt ein zweiter Tipp die Zahl aus der Zwischenablage. Außerdem: Adresse mit ?schritte=1234 übernimmt den Wert. */
 const HKN='Tagesringe Schritte',HKF='tagesringe-hk';
 const toSteps=t=>{
-  let s=String(t==null?'':t).trim().replace(/[,.]\d{1,2}$/,'').replace(/[^\d]/g,'');
+  const m=String(t==null?'':t).match(/\d[\d.,'\u00a0\u202f ]*/);if(!m)return null;
+  let s=m[0].trim().replace(/[,.]\d{1,2}$/,'').replace(/[^\d]/g,'');
   if(!s)return null;const n=parseInt(s,10);return n>=0&&n<=200000?n:null;
 };
 const applySteps=(n,tries=0)=>{
@@ -1211,7 +1212,7 @@ if(!inClaude&&apple&&stepsRow){
 <ol>
 <li>Öffne die App <b>Kurzbefehle</b> und tippe auf <b>+</b>.</li>
 <li>Nenne den Kurzbefehl genau <b>${HKN}</b> (oben auf den Namen tippen, „Umbenennen“).</li>
-<li>Aktion hinzufügen: nach <b>Health</b> suchen und <b>Health-Beispiele suchen</b> wählen (je nach iOS auch „Health-Messwerte suchen“). Typ auf <b>Schritte</b> stellen, Filter <b>Startdatum ist heute</b>.</li>
+<li>Aktion hinzufügen: nach <b>Health</b> suchen und <b>Health-Beispiele suchen</b> wählen (je nach iOS auch „Health-Messwerte suchen“). Typ auf <b>Schritte</b> stellen, Filter <b>Startdatum ist heute</b>, <b>Gruppieren nach Tag</b>. Wichtig bei Apple Watch: zusätzlich Filter <b>Quelle ist</b> deine Watch, sonst zählt der Kurzbefehl iPhone und Watch doppelt.</li>
 <li>Aktion <b>Statistik berechnen</b> hinzufügen und <b>Summe</b> wählen.</li>
 <li>Aktion <b>Zahl runden</b> hinzufügen (auf Einer).</li>
 <li>Aktion <b>In Zwischenablage kopieren</b> hinzufügen.</li>
