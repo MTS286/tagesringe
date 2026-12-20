@@ -179,6 +179,12 @@ section.box h2 small{font-size:13px;color:var(--mute)}
 .av-key{display:flex;gap:16px;justify-content:center;font-size:12px;color:var(--mute);margin-top:4px;flex-wrap:wrap}
 .av-key i{display:inline-block;width:14px;height:10px;border-radius:3px;background:var(--line);vertical-align:-1px;margin-right:6px}
 .av-key i.now{background:color-mix(in srgb,var(--w) 26%,var(--bg));border:1px solid var(--w)}
+.av-ctl{width:100%;max-width:380px;display:grid;gap:14px;margin:14px 0 2px}
+.av-ctl label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.av-h{display:flex;justify-content:space-between}
+.av-h b{font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
+.av-ctl input{width:100%;accent-color:var(--w);margin:0;min-height:28px}
+.av-ends{display:flex;justify-content:space-between;font-size:11px}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0;margin-top:6px;border-top:1px solid var(--line)}
 .figs div{padding:12px 4px;border-bottom:1px solid var(--line)}
 .figs b{font-size:22px;font-weight:400;display:block;line-height:1.15;font-variant-numeric:tabular-nums}
@@ -204,11 +210,15 @@ th{color:var(--mute);font-weight:400}
 </style>
 <main class="wrap hide" id="tab-koerper">
   <div class="body-hero">
-    <div class="seg" role="group" aria-label="Ansicht"><button id="v2d" aria-pressed="true">2D</button><button id="v3d" aria-pressed="false" disabled>3D</button></div>
+    <div class="seg" role="group" aria-label="Ansicht"><button id="v2d" aria-pressed="true">Vorne</button><button id="vside" aria-pressed="false">Seite</button><button id="v3d" aria-pressed="false" disabled>3D</button></div>
     <svg id="avatar" viewBox="0 6 300 352" role="img" aria-label="Avatar deiner Körpermaße"></svg>
     <div id="av3d" class="hide"><canvas aria-label="3D-Avatar, zum Drehen wischen"></canvas><span>Zum Drehen seitlich wischen</span></div>
     <p class="note" id="v3d-note" style="text-align:center;margin-top:0"></p>
-    <div class="av-key"><span><i></i>Start</span><span><i class="now"></i>Heute</span></div>
+    <div class="av-key"><span><i></i>Start</span><span><i class="now"></i><span id="av-key-now">Heute</span></span></div>
+    <div class="av-ctl hide" id="av-ctl">
+      <label><span class="av-h">Vorher / Nachher <b id="av-t-l"></b></span><input type="range" id="av-t" min="0" max="1" step="0.01" value="1"><span class="av-ends"><span id="av-t-a"></span><span id="av-t-b"></span></span></label>
+      <label><span class="av-h">Verstärkung <b id="av-amp-l"></b></span><input type="range" id="av-amp" min="1" max="3" step="0.5" value="2.5"><span class="av-ends"><span>echt</span><span>3×</span></span></label>
+    </div>
     <p class="note" id="av-note" style="text-align:center">Trag deine ersten Maße ein. Dann formt sich der Avatar nach deinen Werten.</p>
   </div>
 
@@ -461,11 +471,24 @@ function smooth(pts,closed=true,t=.5){
   }
   return d+(closed?'Z':'');
 }
-/* Body model in cm. Changes since start are shown 2.5x stronger. Unmeasured spots are estimated from weight and height (BMI) or from the other measures. */
-function dims(which){
+/* Avatar settings: display preferences only, kept outside the data key */
+const AVS={view:'2d',amp:2.5,t:null};
+try{const v=localStorage.getItem('tagesringe-view');if(['2d','side','3d'].includes(v))AVS.view=v;const a=parseFloat(localStorage.getItem('tagesringe-amp'));if(a>=1&&a<=3)AVS.amp=a}catch(e){}
+/* position on the measurement timeline: fractional index into the dates, null = latest */
+const avT=()=>{const n=Math.max(mkeys().length-1,0);return AVS.t==null?n:Math.min(AVS.t,n)};
+/* value of a measure at timeline position t; before its first entry the first value counts, between dates it is blended */
+function valAt(f,t){
+  const ks=mkeys(),a0=firstLast(f)[0];if(a0==null)return null;
+  const at=i=>{let v=null;for(let j=0;j<=i&&j<ks.length;j++){const x=S.measures[ks[j]][f];if(x!=null)v=x}return v??a0};
+  const i=Math.floor(t+1e-9),fr=t-i,a=at(i);
+  return fr>1e-6&&i+1<ks.length?a+(at(i+1)-a)*fr:a;
+}
+/* Body model in cm. Changes since start are amplified by AVS.amp (1 = true to scale). Unmeasured spots are estimated from weight and height (BMI) or from the other measures. */
+function dims(which,amp=AVS.amp){
   const W=S.profile.sex==='w',H=S.profile.h||(W?165:176);
-  const val=f=>{const[a,b]=firstLast(f);if(a==null)return null;return which==='start'?a:a+(b-a)*2.5};
-  const [w0,w1]=firstLast('w'),wr=which==='start'?w0:w1,bmi=wr&&S.profile.h?wr/((H/100)**2):null;
+  const t=which==='start'?0:which==='now'?Math.max(mkeys().length-1,0):which;
+  const val=f=>{const a=firstLast(f)[0];if(a==null)return null;return which==='start'?a:a+(valAt(f,t)-a)*amp};
+  const wr=valAt('w',t),bmi=wr&&S.profile.h?wr/((H/100)**2):null;
   const est=(f,byBmi,fb)=>val(f)??(bmi?byBmi(bmi):fb);
   const taille=W?est('taille',b=>2.4*b+22,78):est('taille',b=>2.6*b+28,92),brust=W?est('brust',b=>2.1*b+46,94):est('brust',b=>2.2*b+46,102),bauch=val('bauch')??taille*(W?1.08:1.04);
   const huefte=est('huefte',W?b=>2.3*b+48:b=>2.2*b+45,Math.max(bauch*1.02,taille*1.08));
@@ -505,6 +528,16 @@ function derive(D){
   G.wy=mono([.262,LM.chest,.35,LM.waist,LM.belly,LM.hip,LM.crotch],[G.chestA*.97,G.chestA,(G.chestA*.55+G.waistA*.45),G.waistA,G.bellyA,G.hipA,hipOut*.99]);
   G.dy=mono([.262,LM.chest,LM.waist,LM.belly,LM.hip,LM.crotch],[G.chestB*.95,G.chestB,G.waistB,G.bellyB,G.hipB,G.hipB*.92]);
   G.zy=W?mono([.25,LM.chest,.35,LM.waist,LM.belly,LM.hip],[0,G.chestB*.14,0,0,(G.bellyB-G.waistB)*.5,0]):mono([LM.chest,LM.waist,LM.belly,LM.hip],[0,0,(G.bellyB-G.waistB)*.55,0]);
+  /* front and back of the trunk: hollow lower back, rounded seat, slight chest curve. Shared by side view and 3D */
+  G.bk=mono([.262,.33,LM.waist,LM.belly,.5,.535,LM.crotch],[1.02,.97,.86,.92,1.08,1.14,1.06]);
+  G.fk=W?mono([.262,.3,.345,LM.waist,LM.crotch],[1,1.1,1,1,.94]):mono([.262,.285,.33,LM.waist,LM.crotch],[1,1.05,1,1,.94]);
+  G.cz=f=>G.zy(f)+G.dy(f)*(G.fk(f)-G.bk(f))/2;G.bz=f=>G.dy(f)*(G.fk(f)+G.bk(f))/2;
+  G.front=f=>G.cz(f)+G.bz(f);G.back=f=>G.cz(f)-G.bz(f);
+  G.nf=G.neckR*.92+.8;G.nb=-G.neckR*.95+.4;
+  /* hanging arm seen from the side: centre line and half depth */
+  G.ac=mono([.2,.27,LM.elbow,LM.wrist,.6],[-.4,-.9,-1.6,-.2,.5]);
+  G.aw=mono([.2,.235,LM.arm,.34,LM.elbow,.445,LM.wrist,.565,.61],[G.uaA*1.02,G.uaA*1.12,G.uaA*.98,G.uaA*.9,G.elbowA*.95,G.faA*1.06,G.wristA*1.05,G.handW*1.02,G.handW*.6]);
+  G.toe=H*.118;G.heel=-H*.036;
   const side=Math.max(hipOut,G.bellyA,G.waistA);
   G.wx=side+1.4+Math.max(G.wristA,G.handW*.9);
   G.ex=Math.max((G.J+G.wx)/2,Math.max(G.waistA,G.bellyA)+1+G.elbowA);
@@ -512,27 +545,88 @@ function derive(D){
   return G;
 }
 function bez(p0,p1,p2,p3,n){const o=[];for(let i=1;i<=n;i++){const t=i/n,u=1-t;o.push([u*u*u*p0[0]+3*u*u*t*p1[0]+3*u*t*t*p2[0]+t*t*t*p3[0],u*u*u*p0[1]+3*u*u*t*p1[1]+3*u*t*t*p2[1]+t*t*t*p3[1]])}return o}
+/* front outline, right half mirrored: neck, shoulder, arm with thumb, trunk, leg and foot */
 function outline(G){
   const {y,neckR,sh,J,uaA,ex,elbowA,fx,faA,wx,wristA,handW,chestA,lx,thighA,kneeA,calfA,ankleA,footW,wy}=G;
   const n0=[neckR*1.07,y(.15)];
   const R=[[neckR*.92,y(.095)],[neckR,y(.125)],n0,
     ...bez(n0,[neckR+(sh-neckR)*.45,y(.158)],[sh-uaA*.5,y(.168)],[sh,y(.2)],6),
     [sh+uaA*.05,y(.225)],[J+uaA,y(LM.arm)],[ex+elbowA,y(LM.elbow)],[fx+faA,y(.445)],[wx+wristA,y(LM.wrist)],
-    [wx+handW,y(.555)],[wx+handW*.75,y(.6)],[wx+handW*.1,y(.618)],
-    [wx-handW*.6,y(.605)],[wx-handW*.9,y(.557)],[wx-wristA,y(LM.wrist)],[fx-faA,y(.445)],[ex-elbowA,y(LM.elbow)],[chestA+.5,y(.32)],[chestA*.95,y(.268)]];
+    [wx+wristA*1.12,y(.538)],[wx+handW*.82,y(.565)],[wx+handW*.68,y(.598)],[wx+handW*.2,y(.62)],[wx-handW*.32,y(.612)],[wx-handW*.5,y(.592)],
+    [wx-handW*.56,y(.578)],[wx-handW*.86,y(.574)],[wx-handW*.98,y(.556)],[wx-handW*.8,y(.533)],
+    [wx-wristA,y(LM.wrist)],[fx-faA,y(.445)],[ex-elbowA,y(LM.elbow)],[chestA+.5,y(.32)],[chestA*.95,y(.268)]];
   for(let f=.28;f<LM.crotch-.001;f+=.012)R.push([wy(f),y(f)]);
   R.push([wy(LM.crotch),y(LM.crotch)],
-    [lx+thighA*.93,y(.63)],[lx+kneeA*1.06,y(.71)],[lx+kneeA,y(LM.knee)],[lx+calfA*1.03,y(LM.calf)],[lx+ankleA*1.25,y(.9)],[lx+ankleA,y(.945)],
-    [lx+ankleA*1.2,y(.975)],[lx+footW,y(.993)],[lx+footW*.5,y(1)],[lx-ankleA*.9,y(1)],[lx-ankleA*1.1,y(.985)],
-    [lx-ankleA,y(.945)],[lx-ankleA*1.12,y(.9)],[lx-calfA*.9,y(.79)],[lx-kneeA*.95,y(LM.knee)],[lx-thighA*.85,y(.64)],[Math.max(lx-thighA*.95,.6),y(.585)],[0,y(.572)]);
+    [lx+thighA*.93,y(.63)],[lx+kneeA*1.06,y(.71)],[lx+kneeA,y(LM.knee)],[lx+calfA*1.03,y(LM.calf)],[lx+ankleA*1.25,y(.9)],[lx+ankleA,y(.94)],
+    [lx+ankleA*1.14,y(.955)],[lx+ankleA*1.05,y(.972)],[lx+footW*1.02,y(.988)],[lx+footW*.9,y(.999)],[lx+footW*.1,y(1.003)],[lx-footW*.52,y(1)],[lx-footW*.66,y(.99)],
+    [lx-ankleA*1.02,y(.974)],[lx-ankleA*1.1,y(.956)],
+    [lx-ankleA,y(.94)],[lx-ankleA*1.12,y(.9)],[lx-calfA*.9,y(.79)],[lx-kneeA*.95,y(LM.knee)],[lx-thighA*.85,y(.64)],[Math.max(lx-thighA*.95,.6),y(.585)],[0,y(.572)]);
   return[...R,...R.slice(0,-1).reverse().map(([a,b])=>[-a,b])];
 }
+/* side outline, facing right: back of neck down the back and the leg, round the foot, up the front */
+function outlineSide(G){
+  const {y,nf,nb,chestB,thighB,kneeA,calfA,ankleA,toe,heel}=G,fr0=G.front(.262),bk0=G.back(.262);
+  const R=[[nb*.95,y(.1)],[nb,y(.14)],[nb*1.08+(bk0-nb)*.25,y(.17)],[bk0*.93,y(.2)],[bk0*1.01,y(.232)]];
+  for(let f=.262;f<LM.crotch;f+=.012)R.push([G.back(f),y(f)]);
+  R.push([G.back(LM.crotch)*.97,y(LM.crotch)],[-thighB*1.02,y(.585)],[-thighB*.98,y(.62)],[-thighB*.86,y(.68)],[-kneeA*.9,y(LM.knee)],
+    [-(calfA*1.1+.8),y(.785)],[-(calfA*.92+.8),y(.845)],[-ankleA*1.05,y(.905)],[-ankleA*.85,y(.945)],[heel*.92,y(.97)],[heel,y(.99)],[heel*.85,y(1)],
+    [toe*.55,y(1.002)],[toe*.96,y(.999)],[toe,y(.99)],[toe*.9,y(.978)],[toe*.55,y(.968)],[ankleA*1.25,y(.952)],[ankleA*1.05,y(.93)],
+    [ankleA*1.1,y(.9)],[calfA*.82-.8,y(.8)],[kneeA*1.02,y(.76)],[kneeA*1.1,y(LM.knee)],[kneeA*1.02,y(.7)],[thighB*1.02,y(.64)],[thighB*1.06,y(.6)],[G.front(LM.crotch)*1.02,y(.575)]);
+  for(let f=LM.crotch;f>=.262;f-=.012)R.push([G.front(f),y(f)]);
+  R.push([fr0*.97,y(.235)],[nf+(fr0-nf)*.62,y(.195)],[nf+(fr0-nf)*.15,y(.162)],[nf,y(.14)],[nf*.95,y(.1)]);
+  return R;
+}
+function armSide(G){
+  const {y,ac,aw,wristA}=G,R=[[ac(.2),y(.188)]];
+  for(let f=.2;f<.6;f+=.015)R.push([ac(f)+aw(f)+(f>.525&&f<.575?wristA*.32*Math.sin((f-.525)/.05*Math.PI):0),y(f)]);
+  R.push([ac(.61)+aw(.61)*.6,y(.617)],[ac(.61)-aw(.61)*.3,y(.62)]);
+  for(let f=.6;f>.2;f-=.015)R.push([ac(f)-aw(f),y(f)]);
+  return R;
+}
 const AV={top:14,h:318,cx:150};
-function avPath(G,av=AV){
-  const s=av.h/G.H,P=([x,y])=>[av.cx+x*s,av.top+y*s];
-  const hx=av.cx,hy=av.top+G.y(.062)*s,rx=G.H*(G.W?.043:.045)*s,ry=G.y(G.W?.059:.062)*s;
-  const hair=G.W?`<path d="M${hx-rx*1.16} ${hy+ry*1.05} C${hx-rx*1.32} ${hy+ry*.2} ${hx-rx*1.3} ${hy-ry*1.18} ${hx} ${hy-ry*1.12} C${hx+rx*1.3} ${hy-ry*1.18} ${hx+rx*1.32} ${hy+ry*.2} ${hx+rx*1.16} ${hy+ry*1.05} Q${hx+rx*.9} ${hy+ry*1.2} ${hx+rx*.7} ${hy+ry*.9} L${hx-rx*.7} ${hy+ry*.9} Q${hx-rx*.9} ${hy+ry*1.2} ${hx-rx*1.16} ${hy+ry*1.05}Z" style="fill:color-mix(in srgb,var(--w) 45%,var(--bg));stroke:none"/>`:'';
-  return{body:smooth(outline(G).map(P),true,.45),head:hair+`<ellipse cx="${hx}" cy="${hy}" rx="${rx}" ry="${ry}"/>`,s,P};
+const HEADF=[[0,-1],[.6,-.9],[.92,-.56],[1,-.12],[.97,.22],[.86,.52],[.64,.79],[.34,.96],[0,1]];
+const HEADS=[[0,-1],[.62,-.88],[.92,-.52],[1,-.14],[.97,.02],[1.15,.27],[1,.36],[1.02,.48],[.97,.6],[1,.78],[.74,.96],[.35,.92],[-.05,.8],[-.7,.58],[-.99,.08],[-.88,-.5],[-.52,-.88]];
+function avPath(G,av=AV,mode='front'){
+  const s=av.h/G.H,sd=mode==='side',ox=sd?-G.toe*.28:0,P=([x,y])=>[av.cx+(x+ox)*s,av.top+y*s];
+  const hy=av.top+G.y(.062)*s,rx=G.H*(G.W?.043:.045)*s,ry=G.y(G.W?.059:.062)*s,rz=G.H*(G.W?.052:.054)*s,hx=sd?av.cx+(ox+.6)*s:av.cx;
+  const sp=pts=>smooth(pts.map(P),true,.45),f1=v=>v.toFixed(1);
+  const hp=(pts,kx)=>smooth(pts.map(([a,b])=>[hx+a*kx,hy+b*ry]),true,.5);
+  const hairC='fill:color-mix(in srgb,var(--w) 45%,var(--bg));stroke:none';
+  let head,face,body,arm='';
+  if(sd){
+    const hair=G.W?`<path d="${hp([[-.15,-1.12],[.55,-1.02],[.95,-.62],[.8,-.4],[.3,-.55],[-.2,-.2],[-.55,.5],[-.95,.75],[-1.2,.35],[-1.12,-.5],[-.75,-.95]],rz)}" style="${hairC}"/>`:'';
+    head=hair+`<path d="${hp(HEADS,rz)}"/>`;
+    face=`<ellipse cx="${f1(hx-rz*.1)}" cy="${f1(hy+ry*.08)}" rx="${f1(rz*.13)}" ry="${f1(ry*.2)}" fill="none"/><path d="M${f1(hx+rz*.6)} ${f1(hy-ry*.04)}h${f1(rz*.2)}M${f1(hx+rz*.84)} ${f1(hy+ry*.53)}h${f1(-rz*.16)}" fill="none"/>`;
+    body=sp(outlineSide(G));arm=sp(armSide(G));
+  }else{
+    const hair=G.W?`<path d="M${hx-rx*1.16} ${hy+ry*1.05} C${hx-rx*1.32} ${hy+ry*.2} ${hx-rx*1.3} ${hy-ry*1.18} ${hx} ${hy-ry*1.12} C${hx+rx*1.3} ${hy-ry*1.18} ${hx+rx*1.32} ${hy+ry*.2} ${hx+rx*1.16} ${hy+ry*1.05} Q${hx+rx*.9} ${hy+ry*1.2} ${hx+rx*.7} ${hy+ry*.9} L${hx-rx*.7} ${hy+ry*.9} Q${hx-rx*.9} ${hy+ry*1.2} ${hx-rx*1.16} ${hy+ry*1.05}Z" style="${hairC}"/>`:'';
+    const ears=[-1,1].map(k=>`<ellipse cx="${f1(hx+k*rx*.97)}" cy="${f1(hy+ry*.06)}" rx="${f1(rx*.17)}" ry="${f1(ry*.21)}"/>`).join('');
+    head=hair+ears+`<path d="${hp([...HEADF,...HEADF.slice(1,-1).reverse().map(([a,b])=>[-a,b])],rx)}"/>`;
+    face=[-1,1].map(k=>`<ellipse cx="${f1(hx+k*rx*.37)}" cy="${f1(hy+ry*.03)}" rx="${f1(rx*.13)}" ry="${f1(ry*.05)}" style="fill:var(--w);stroke:none"/><path d="M${f1(hx+k*rx*.2)} ${f1(hy-ry*.12)}q${f1(k*rx*.18)} ${f1(-ry*.06)} ${f1(k*rx*.36)} 0" fill="none"/>`).join('')
+      +`<path d="M${f1(hx)} ${f1(hy+ry*.12)}q${f1(-rx*.1)} ${f1(ry*.24)} ${f1(rx*.06)} ${f1(ry*.26)}M${f1(hx-rx*.24)} ${f1(hy+ry*.57)}q${f1(rx*.24)} ${f1(ry*.07)} ${f1(rx*.48)} 0" fill="none"/>`;
+    body=sp(outline(G));
+  }
+  return{body,arm,head,face,s,P};
+}
+/* fine lines for collar bones, chest, shoulders, navel, groin, knees, fingers and toes */
+function avDetail(G,P,mode='front'){
+  const {y}=G,L=pts=>`<path d="${smooth(pts.map(P),false,.5)}"/>`,both=pts=>L(pts)+L(pts.map(([x,yy])=>[-x,yy]));
+  if(mode==='side'){
+    const g=G.back(.545);
+    return L([[g*.7,y(.565)],[g*.35,y(.578)],[-G.thighB*.3,y(.582)]])+L([[G.kneeA*.55,y(.722)],[G.kneeA*.95,y(.742)],[G.kneeA*.6,y(.758)]])
+      +L([[G.ac(.4)-G.elbowA*.3,y(.395)],[G.ac(.4)+G.elbowA*.4,y(.405)]])+(G.W?'':L([[G.front(.3)*.6,y(.305)],[G.front(.3)*.92,y(.297)]]))
+      +L([[G.toe*.6,y(.975)],[G.toe*.68,y(.99)]]);
+  }
+  const {neckR,sh,J,uaA,chestA,hipA,lx,thighA,kneeA,wx,handW,footW}=G;
+  let d=both([[neckR*.95,y(.166)],[(neckR+sh)*.42,y(.172)],[sh-uaA*.7,y(.166)]]);
+  d+=both([[sh-uaA*.95,y(.19)],[J-uaA*.05,y(.24)],[J+uaA*.45,y(.292)]]);
+  d+=G.W?both([[chestA*.12,y(.292)],[chestA*.38,y(.322)],[chestA*.66,y(.31)],[chestA*.8,y(.272)]]):both([[chestA*.06,y(.292)],[chestA*.42,y(.3)],[chestA*.76,y(.28)]])+L([[0,y(.24)],[0,y(.29)]]);
+  d+=`<ellipse cx="${P([0,y(.447)])[0]}" cy="${P([0,y(.447)])[1].toFixed(1)}" rx="1" ry="1.5" fill="none"/>`;
+  d+=both([[hipA*.6,y(.475)],[hipA*.42,y(.522)],[Math.max(lx-thighA*.5,hipA*.15),y(.56)]]);
+  d+=both([[lx-kneeA*.45,y(.732)],[lx,y(.747)],[lx+kneeA*.45,y(.732)]]);
+  d+=both([[wx-handW*.05,y(.596)],[wx-handW*.02,y(.614)]])+both([[wx+handW*.3,y(.594)],[wx+handW*.32,y(.611)]]);
+  d+=both([[lx-footW*.15,y(.99)],[lx-footW*.12,y(.999)]])+both([[lx+footW*.35,y(.99)],[lx+footW*.38,y(.999)]]);
+  return d;
 }
 /* where each measure is taken: [y-fraction, x-center(cm), half-width(cm)] */
 function spot(G,f){
@@ -541,34 +635,52 @@ function spot(G,f){
     wade:[LM.calf,-G.lx,G.calfA*1.02],hals:[LM.neck,0,G.neckR*1.02]};
   return s[f];
 }
+/* label anchors in the side view: [y-fraction, x(cm)] on the front (right) or back (left) edge */
+function spotSide(G,f){
+  return{hals:[LM.neck,G.nf],brust:[LM.chest,G.front(LM.chest)],taille:[LM.waist,G.front(LM.waist)],bauch:[LM.belly,G.front(LM.belly)],olR:[LM.thigh,G.thighB*1.06],
+    oaR:[LM.arm,G.ac(LM.arm)-G.aw(LM.arm)],huefte:[.535,G.back(.535)],wade:[.79,-(G.calfA*1.1+.8)]}[f];
+}
+const AVLINE='fill:none;stroke:var(--w);stroke-opacity:.42;stroke-linecap:round';
 function renderAvatar(){
-  const ks=mkeys(),svg=$('#avatar');
-  const gs=derive(dims('start')),gn=derive(dims('now')),A=avPath(gs),B=avPath(gn);
+  const ks=mkeys(),svg=$('#avatar'),n=ks.length,T=avT(),sd=AVS.view==='side',mode=sd?'side':'front';
+  const gs=derive(dims('start')),gn=derive(dims(T)),A=avPath(gs,AV,mode),B=avPath(gn,AV,mode);
+  const fillNow='fill:color-mix(in srgb,var(--w) 24%,var(--bg));stroke:var(--w)';
   let s='';
-  if(ks.length>1)s+=`<g style="fill:var(--line)"><path d="${A.body}"/>${A.head}</g>`;
-  s+=`<g style="fill:color-mix(in srgb,var(--w) 24%,var(--bg));stroke:var(--w)" stroke-width="1.1" stroke-linejoin="round"><path d="${B.body}"/>${B.head}</g>`;
-  const G=gn,P=B.P,pt=f=>{const[yy,cx,hw]=spot(G,f);return P([cx+(cx<0?-hw:hw)*(cx===0?1:1),G.y(yy)])};
-  const anchor=(f,side)=>{const[yy,cx,hw]=spot(G,f);return P([cx===0?side*hw:cx+Math.sign(cx)*hw,G.y(yy)])};
+  if(n>1)s+=`<g style="fill:var(--line)"><path d="${A.body}"/>${A.arm?`<path d="${A.arm}"/>`:''}${A.head}</g>`;
+  s+=`<g style="${fillNow}" stroke-width="1.1" stroke-linejoin="round"><path d="${B.body}"/>${B.head}</g>`;
+  s+=`<g style="${AVLINE}" stroke-width=".7">${B.face}${avDetail(gn,B.P,mode)}</g>`;
+  if(sd)s+=`<path d="${B.arm}" style="${fillNow}" stroke-width="1.1" stroke-linejoin="round"/>`;
+  const G=gn,P=B.P,cur=f=>valAt(f,T);
+  const anchor=(f,side)=>{if(sd){const[yy,x]=spotSide(G,f);return P([x,G.y(yy)])}const[yy,cx,hw]=spot(G,f);return P([cx===0?side*hw:cx+Math.sign(cx)*hw,G.y(yy)])};
   const place=(list,side)=>{
     const items=list.filter(f=>firstLast(f)[1]!=null).map(f=>{const[x,yy]=anchor(f,side);return{f,x,y:yy,ly:yy}}).sort((a,b)=>a.y-b.y);
     for(let i=1;i<items.length;i++)items[i].ly=Math.max(items[i].ly,items[i-1].ly+27);
     const over=items.length?items[items.length-1].ly-330:0;if(over>0)items.forEach(it=>it.ly-=over);
     for(let i=items.length-2;i>=0;i--)items[i].ly=Math.min(items[i].ly,items[i+1].ly-27);
-    return items.map(it=>{const[a,b]=firstLast(it.f),dl=b-a,tx=side>0?296:4,anc=side>0?'end':'start',ex=side>0?236:64;
-      return`<polyline points="${it.x},${it.y} ${(it.x+ex)/2},${it.ly} ${ex},${it.ly}" fill="none" stroke="var(--mute)" stroke-opacity=".45" stroke-width=".8"/><circle cx="${it.x}" cy="${it.y}" r="1.8" fill="var(--ink)"/><text x="${tx}" y="${it.ly-2}" text-anchor="${anc}">${esc(ML[it.f])}</text><text class="d${ks.length>1&&dl<0?' down':''}" x="${tx}" y="${it.ly+10}" text-anchor="${anc}">${ks.length>1?esc(sg(dl))+' cm':esc(de(b))+' cm'}</text>`}).join('');
+    return items.map(it=>{const a=firstLast(it.f)[0],b=cur(it.f),dl=b-a,tx=side>0?296:4,anc=side>0?'end':'start',ex=side>0?236:64;
+      return`<polyline points="${it.x.toFixed(1)},${it.y.toFixed(1)} ${((it.x+ex)/2).toFixed(1)},${it.ly.toFixed(1)} ${ex},${it.ly.toFixed(1)}" fill="none" stroke="var(--mute)" stroke-opacity=".45" stroke-width=".8"/><circle cx="${it.x.toFixed(1)}" cy="${it.y.toFixed(1)}" r="1.8" fill="var(--ink)"/><text x="${tx}" y="${(it.ly-2).toFixed(1)}" text-anchor="${anc}">${esc(ML[it.f])}</text><text class="d${n>1&&dl<-.05?' down':''}" x="${tx}" y="${(it.ly+10).toFixed(1)}" text-anchor="${anc}">${n>1?esc(sg(Math.round(dl*10)/10))+' cm':esc(de(b))+' cm'}</text>`}).join('');
   };
-  s+=place(['oaL','brust','taille','bauch','huefte','olL'],1)+place(['hals','oaR','olR','wade'],-1);
-  const [wa,wb]=firstLast('w');
-  if(wb!=null)s+=`<text x="${AV.cx}" y="350" text-anchor="middle" class="d${ks.length>1&&wb<wa?' down':''}">${ks.length>1?'Gewicht '+esc(sg(wb-wa))+' kg':esc(de(wb))+' kg'}</text>`;
+  s+=sd?place(['hals','brust','taille','bauch','olR'],1)+place(['oaR','huefte','wade'],-1):place(['oaL','brust','taille','bauch','huefte','olL'],1)+place(['hals','oaR','olR','wade'],-1);
+  const wa=firstLast('w')[0],wb=cur('w');
+  if(wb!=null)s+=`<text x="${AV.cx}" y="350" text-anchor="middle" class="d${n>1&&wb<wa-.05?' down':''}">${n>1?'Gewicht '+esc(sg(Math.round((wb-wa)*10)/10))+' kg':esc(de(wb))+' kg'}</text>`;
   svg.innerHTML=s;
   const miss=missing3D();
   $('#v3d').disabled=miss.length>0;
   $('#v3d-note').textContent=miss.length?'3D wird frei, sobald '+miss.join(', ').replace(/, ([^,]*)$/,' und $1')+' eingetragen '+(miss.length>1?'sind':'ist')+'.':'';
-  if(view3d&&miss.length)setView(false);
-  $('#av-note').textContent=!ks.length?'Trag deine ersten Maße ein. Dann formt sich der Avatar nach deinen Werten.':ks.length===1?'Das ist deine Ausgangsform. Ab der nächsten Messung siehst du in Grau, wo du gestartet bist.':'Grau: deine Form am Start. Veränderungen sind zur besseren Sichtbarkeit leicht verstärkt dargestellt.';
+  if(AVS.view==='3d'&&miss.length)setView('2d');
+  /* timeline and amplification controls */
+  $('#av-ctl').classList.toggle('hide',n<2);
+  if(n>1){
+    const ti=$('#av-t');ti.max=n-1;ti.value=T;
+    $('#av-t-l').textContent=fmtD(ks[Math.round(T)]);
+    $('#av-t-a').textContent=fmtS(ks[0]);$('#av-t-b').textContent=fmtS(ks[n-1]);
+    $('#av-amp').value=AVS.amp;$('#av-amp-l').textContent=AVS.amp===1?'1× (echt)':de(AVS.amp)+'×';
+  }
+  $('#av-key-now').textContent=n>1&&T<n-1-1e-6?'Stand '+fmtS(ks[Math.round(T)]):'Heute';
+  $('#av-note').textContent=!n?'Trag deine ersten Maße ein. Dann formt sich der Avatar nach deinen Werten.':n===1?'Das ist deine Ausgangsform. Ab der nächsten Messung siehst du in Grau, wo du gestartet bist.':'Grau: deine Form am Start. '+(AVS.amp===1?'Veränderungen in echter Größe.':'Veränderungen '+de(AVS.amp)+'-fach verstärkt, damit du sie besser siehst.');
   if(!S.profile.h)$('#av-note').textContent+=' Trag im Profil deine Größe ein, damit die Proportionen stimmen.';
-  svg.setAttribute('aria-label','Avatar: '+MF.filter(f=>firstLast(f)[1]!=null).map(f=>{const[a,b]=firstLast(f);return ML[f]+' '+(ks.length>1?sg(b-a):de(b))+unit(f)}).join(', '));
-  if(view3d)render3D();
+  svg.setAttribute('aria-label','Avatar '+(sd?'von der Seite':'von vorn')+': '+MF.filter(f=>firstLast(f)[1]!=null).map(f=>{const a=firstLast(f)[0],b=cur(f);return ML[f]+' '+(n>1?sg(Math.round((b-a)*10)/10):de(b))+unit(f)}).join(', '));
+  if(AVS.view==='3d')render3D();
 }
 function missing3D(){
   const m=[['huefte','Hüfte'],['wade','Wade'],['hals','Hals']].filter(([f])=>firstLast(f)[1]==null).map(x=>x[1]);
@@ -577,19 +689,22 @@ function missing3D(){
 }
 
 /* 3D */
-let view3d=false,T3=null,threeP=null;
+let T3=null,threeP=null;
 function loadThree(){
   if(window.THREE)return Promise.resolve();
   if(!threeP)threeP=new Promise((ok,bad)=>{const load=(u,alt)=>{const sc=document.createElement('script');sc.src=u;sc.onload=ok;sc.onerror=()=>{sc.remove();if(alt)load(alt);else{threeP=null;bad()}};document.head.appendChild(sc)};load('vendor/three.min.js','https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js')});
   return threeP;
 }
-function setView(on){
-  view3d=on;
-  try{localStorage.setItem('tagesringe-view',on?'3d':'2d')}catch(e){}
-  $('#v2d').setAttribute('aria-pressed',!on);$('#v3d').setAttribute('aria-pressed',on);
-  $('#avatar').classList.toggle('hide',on);$('#av3d').classList.toggle('hide',!on);
-  if(on)render3D();
+function setView(v){
+  if(v==='3d'&&missing3D().length)v='2d';
+  AVS.view=v;
+  try{localStorage.setItem('tagesringe-view',v)}catch(e){}
+  [['v2d','2d'],['vside','side'],['v3d','3d']].forEach(([id,k])=>$('#'+id).setAttribute('aria-pressed',v===k));
+  $('#avatar').classList.toggle('hide',v==='3d');$('#av3d').classList.toggle('hide',v!=='3d');
+  renderAvatar();
 }
+let avRaf=0;
+function avRedraw(){if(avRaf)return;avRaf=requestAnimationFrame(()=>{avRaf=0;renderAvatar()})}
 function loft(TH,rings,N=40,dome=[1,1],dk=.75,sub=5){
   const keys=['y','x','z','a','b','p','c'],R=rings.map(r=>({x:0,z:0,b:r.a,p:2,c:0,...r}));
   const cap=(r,dir)=>{const d=Math.max(r.a,r.b)*dk*dir;return[{...r,y:r.y+d*.55,a:r.a*.82,b:r.b*.82,p:2},{...r,y:r.y+d*.9,a:r.a*.42,b:r.b*.42,p:2},{...r,y:r.y+d,a:r.a*.05,b:r.b*.05,p:2}]};
@@ -603,37 +718,52 @@ function loft(TH,rings,N=40,dome=[1,1],dk=.75,sub=5){
   dense.push(R[R.length-1]);
   const pos=[],idx=[];
   dense.forEach(r=>{for(let j=0;j<N;j++){const th=j/N*Math.PI*2,c=Math.cos(th),s=Math.sin(th);
-    if(r.c>.05){const A=c*c/(r.a*r.a)+s*s/(r.b*r.b);let t=0;for(const cx of[-r.c,r.c]){const B=-2*cx*c/(r.a*r.a),C=cx*cx/(r.a*r.a)-1,D=B*B-4*A*C;if(D>=0)t=Math.max(t,(-B+Math.sqrt(D))/(2*A))}pos.push(r.x+t*c,r.y,r.z+t*s)}
+    if(r.c>.001){const A=c*c/(r.a*r.a)+s*s/(r.b*r.b);let t=0;for(const cx of[-r.c,r.c]){const B=-2*cx*c/(r.a*r.a),C=cx*cx/(r.a*r.a)-1,D=B*B-4*A*C;if(D>=0)t=Math.max(t,(-B+Math.sqrt(D))/(2*A))}pos.push(r.x+t*c,r.y,r.z+t*s)}
     else{const e=2/Math.max(r.p,1.2);pos.push(r.x+r.a*Math.sign(c)*Math.abs(c)**e,r.y,r.z+r.b*Math.sign(s)*Math.abs(s)**e)}}});
-  for(let i=0;i<dense.length-1;i++)for(let j=0;j<N;j++){const a=i*N+j,b=i*N+(j+1)%N,c=a+N,d=b+N;idx.push(a,c,b,b,c,d)}
+  for(let i=0;i<dense.length-1;i++)for(let j=0;j<N;j++){const a=i*N+j,b=i*N+(j+1)%N,c=a+N,d=b+N;idx.push(a,b,c,b,d,c)}
   const fan=(ri,flip)=>{const r=dense[ri],ci=pos.length/3;pos.push(r.x,r.y,r.z);for(let j=0;j<N;j++){const a=ri*N+j,b=ri*N+(j+1)%N;flip?idx.push(ci,b,a):idx.push(ci,a,b)}};
-  fan(0,false);fan(dense.length-1,true);
+  fan(0,true);fan(dense.length-1,false);
   const g=new TH.BufferGeometry();g.setAttribute('position',new TH.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g;
 }
 function bodyGroup(TH,G,mat){
   const H=G.H,Y=f=>H-f*H,grp=new TH.Group(),add=g=>{const m=new TH.Mesh(g,mat);grp.add(m);return m};
-  /* trunk: neck, sloping shoulders, then many rings following the smooth side and depth profiles; below the hip the section splits into two legs */
-  const T=[{y:Y(.095),a:G.neckR*.95,b:G.neckR*.95},{y:Y(.125),a:G.neckR,b:G.neckR},{y:Y(.15),a:G.neckR*1.1,b:G.neckR*1.06},
-    {y:Y(.168),a:G.neckR+(G.sh-G.neckR)*.5,b:G.chestB*.62,p:2.3},{y:Y(.19),a:G.J*.97,b:G.chestB*.78,p:2.4},{y:Y(.225),a:G.chestA*1.02,b:G.chestB*.92,p:2.4}];
-  for(let f=.262;f<=.49;f+=.019)T.push({y:Y(f),a:G.wy(f),b:G.dy(f),z:G.zy(f),p:2.3});
-  const wh=G.wy(.505);
-  const wc=G.wy(.545);
-  T.push({y:Y(.505),a:wh*.82,c:wh*.18,b:G.dy(.505),z:G.zy(.505)},{y:Y(LM.hip),a:G.hipA*.66,c:G.hipA*.34,b:G.hipB},{y:Y(.545),a:wc*.56,c:wc*.44,b:(G.hipB*.6+G.thighB*.4)},{y:Y(.575),a:G.thighA*1.02,c:G.thighA*.94,b:G.thighB*1.02});
+  const ell=(x,y,z,sx,sy,sz)=>{const m=add(new TH.SphereGeometry(1,24,16));m.scale.set(sx,sy,sz);m.position.set(x,y,z);return m};
+  /* trunk: neck, sloping shoulders, then many rings following the smooth side, front and back profiles. It ends inside the legs, so no seam shows */
+  const fr0=G.front(.262),bk0=G.back(.262),fb=(f,b)=>({z:(f+b)/2,b:(f-b)/2});
+  const T=[{y:Y(.095),a:G.neckR*.95,...fb(G.nf*.95,G.nb*.95)},{y:Y(.125),a:G.neckR,...fb(G.nf,G.nb)},{y:Y(.15),a:G.neckR*1.1,...fb(G.nf*1.02,G.nb*1.04)},
+    {y:Y(.17),a:G.neckR+(G.sh-G.neckR)*.55,p:2.3,...fb(G.nf+(fr0-G.nf)*.2,G.nb*1.08+(bk0-G.nb)*.25)},{y:Y(.192),a:G.J+G.uaA*.25,p:2.6,...fb(G.nf+(fr0-G.nf)*.62,bk0*.95)},{y:Y(.228),a:G.J+G.uaA*.1,p:2.5,...fb(fr0*.97,bk0*1.01)}];
+  for(let f=.262;f<=.49;f+=.019)T.push({y:Y(f),a:G.wy(f),b:G.bz(f),z:G.cz(f),p:f>.43?2:2.3});
+  const wh=G.wy(.505),wc=G.wy(.545);
+  T.push({y:Y(.505),a:wh*.9,c:wh*.1,b:G.bz(.505),z:G.cz(.505)},{y:Y(LM.hip),a:G.hipA*.74,c:G.hipA*.26,b:G.bz(LM.hip),z:G.cz(LM.hip)},
+    {y:Y(.545),a:wc*.56,c:wc*.44,b:G.bz(.545),z:G.cz(.545)},{y:Y(.572),a:G.thighA*.7,c:G.thighA*.75,b:G.bz(.55)*.55,z:G.cz(.55)});
   add(loft(TH,T,48,[0,0],.75,4));
   for(const s of[-1,1]){
     add(loft(TH,[
-      {y:Y(.575),x:s*G.thighA*.94,a:G.thighA*1.02,b:G.thighB*1.02},{y:Y(.61),x:s*(G.thighA*.94+G.lx)/2,a:G.thighA*.97,b:G.thighB*.97},{y:Y(.65),x:s*G.lx,a:G.thighA*.88,b:G.thighB*.88},
+      {y:Y(.52),x:s*G.thighA*.85,a:G.thighA*.82,b:G.thighB*.85,z:G.cz(.52)*.5},{y:Y(.537),x:s*G.thighA*.88,a:G.thighA*1.0,b:G.bz(.54)*.97,z:G.cz(.54)},{y:Y(.552),x:s*G.thighA*.9,a:G.thighA*1.05,b:G.bz(.55)*1.03,z:G.cz(.55)},{y:Y(.59),x:s*G.thighA*.97,a:G.thighA*1.0,b:G.thighB*1.1,z:-.5},{y:Y(.62),x:s*(G.thighA*.97+G.lx)/2,a:G.thighA*.95,b:G.thighB*.95},{y:Y(.65),x:s*G.lx,a:G.thighA*.88,b:G.thighB*.88},
       {y:Y(LM.knee),x:s*G.lx,a:G.kneeA*1.02,b:G.kneeA*.97},
-      {y:Y(LM.calf),x:s*G.lx,z:-.8,a:G.calfA,b:G.calfA},{y:Y(.9),x:s*G.lx,a:G.ankleA*1.25,b:G.ankleA*1.15},{y:Y(.955),x:s*G.lx,a:G.ankleA,b:G.ankleA}
+      {y:Y(LM.calf),x:s*G.lx,z:-.8,a:G.calfA,b:G.calfA*1.02},{y:Y(.9),x:s*G.lx,a:G.ankleA*1.25,b:G.ankleA*1.15},{y:Y(.955),x:s*G.lx,a:G.ankleA,b:G.ankleA}
     ],36,[0,1]));
+    ell(s*G.lx,Y(LM.knee-.004),G.kneeA*.62,G.kneeA*.5,G.kneeA*.58,G.kneeA*.4);
+    /* arm: deltoid, upper arm, forearm, flat hand with the palm towards the thigh, thumb in front */
+    ell(s*(G.J+G.uaA*.05),Y(.222),-.3,G.uaA*1.05,G.uaA*1.4,G.uaA*1.05);
     add(loft(TH,[
-      {y:Y(.195),x:s*(G.J-G.uaA*.1),a:G.uaA*1.12,b:G.uaA*1.08},{y:Y(LM.arm),x:s*(G.J+(G.ex-G.J)*.2),a:G.uaA,b:G.uaA*.95},{y:Y(.34),x:s*(G.J+(G.ex-G.J)*.65),a:G.uaA*.92,b:G.uaA*.9},
-      {y:Y(LM.elbow),x:s*G.ex,a:G.elbowA,b:G.elbowA},{y:Y(.445),x:s*G.fx,a:G.faA,b:G.faA*.85},{y:Y(LM.wrist),x:s*G.wx,a:G.wristA,b:G.wristA*.72},
-      {y:Y(.54),x:s*G.wx,a:G.handW*.85,b:G.wristA*.7},{y:Y(.58),x:s*G.wx,a:G.handW*.9,b:G.wristA*.6},{y:Y(.605),x:s*G.wx,a:G.handW*.62,b:G.wristA*.5}
-    ],28,[1,1],.85));
-    const foot=add(new TH.SphereGeometry(1,24,16));foot.scale.set(G.footW*.55,H*.02,H*.056);foot.position.set(s*G.lx,Y(.985),H*.026);
+      {y:Y(.205),x:s*(G.J-G.uaA*.1),a:G.uaA*1.02,b:G.uaA*1.0},{y:Y(LM.arm),x:s*(G.J+(G.ex-G.J)*.2),a:G.uaA,b:G.uaA*.95,z:-.6},{y:Y(.34),x:s*(G.J+(G.ex-G.J)*.65),a:G.uaA*.92,b:G.uaA*.9,z:-1},
+      {y:Y(LM.elbow),x:s*G.ex,a:G.elbowA,b:G.elbowA,z:-1.4},{y:Y(.445),x:s*G.fx,a:G.faA,b:G.faA*.95,z:-.8},{y:Y(LM.wrist),x:s*G.wx,a:G.wristA*.72,b:G.wristA,z:-.2},
+      {y:Y(.54),x:s*G.wx,a:G.wristA*.62,b:G.handW*.92,z:.1},{y:Y(.578),x:s*G.wx,a:G.wristA*.55,b:G.handW*.95,z:.3},{y:Y(.605),x:s*G.wx,a:G.wristA*.45,b:G.handW*.62,z:.3}
+    ],28,[0,1],.85));
+    add(loft(TH,[{y:Y(.528),x:s*(G.wx-G.wristA*.3),z:G.handW*.45,a:G.wristA*.34,b:G.wristA*.36},{y:Y(.56),x:s*(G.wx-G.wristA*.5),z:G.handW*.9,a:G.wristA*.27,b:G.wristA*.27},{y:Y(.582),x:s*(G.wx-G.wristA*.45),z:G.handW*1.02,a:G.wristA*.21,b:G.wristA*.21}],16,[0,1],.9,4));
+    /* foot: lofted from heel to toes, slightly turned out */
+    const fl=G.toe-G.heel,fw=G.footW,foot=add(loft(TH,[
+      {y:0,a:G.ankleA*.85,b:H*.022,z:H*.022},{y:-fl*.22,a:fw*.72,b:H*.034,z:H*.034},{y:-fl*.48,a:fw*.88,b:H*.026,z:H*.026},{y:-fl*.7,a:fw*1.0,b:H*.016,z:H*.016},{y:-fl*.9,a:fw*.86,b:H*.012,z:H*.012}
+    ],28,[1,1],.6,4));
+    foot.rotation.order='YXZ';foot.rotation.x=-Math.PI/2;foot.rotation.y=s*.12;foot.position.set(s*G.lx,0,G.heel);
   }
-  const head=add(new TH.SphereGeometry(1,32,24));head.scale.set(H*(G.W?.043:.045),H*(G.W?.059:.062),H*(G.W?.052:.054));head.position.set(0,Y(.062),.6);
+  /* head: skull, jaw and chin, with nose and ears */
+  const rx=H*(G.W?.043:.045),ry=H*(G.W?.059:.062),rz=H*(G.W?.052:.054),cy=Y(.062),hz=.6;
+  add(loft(TH,[{y:cy+ry*.82,a:rx*.76,b:rz*.8,z:hz-rz*.05},{y:cy+ry*.45,a:rx*.97,b:rz*.98,z:hz-rz*.03},{y:cy+ry*.05,a:rx,b:rz,z:hz},{y:cy-ry*.3,a:rx*.94,b:rz*.94,z:hz+rz*.03},
+    {y:cy-ry*.58,a:rx*.78,b:rz*.84,z:hz+rz*.06},{y:cy-ry*.82,a:rx*.58,b:rz*.68,z:hz+rz*.1},{y:cy-ry*.95,a:rx*.38,b:rz*.44,z:hz+rz*.15}],36,[1,1],.62,5));
+  ell(0,cy-ry*.18,hz+rz*.9,rx*.11,ry*.18,rz*.12);
+  for(const s of[-1,1])ell(s*rx*.97,cy-ry*.03,hz-rz*.08,rx*.13,ry*.23,rz*.2);
   if(G.W){const hm=mat.clone();if(hm.isMeshStandardMaterial)hm.color.setHex(0x3a86c4);
     const h1=new TH.Mesh(new TH.SphereGeometry(1,32,24),hm);h1.scale.set(H*.048,H*.063,H*.055);h1.position.set(0,Y(.056),-1.9);grp.add(h1);
     const h2=new TH.Mesh(new TH.SphereGeometry(1,24,16),hm);h2.scale.set(H*.044,H*.045,H*.028);h2.position.set(0,Y(.095),-H*.03);grp.add(h2);}
@@ -641,7 +771,7 @@ function bodyGroup(TH,G,mat){
 }
 async function render3D(){
   const box=$('#av3d'),cv=$('#av3d canvas');
-  try{await loadThree()}catch(e){$('#v3d-note').textContent='3D konnte nicht geladen werden. Prüf deine Internetverbindung.';setView(false);return}
+  try{await loadThree()}catch(e){$('#v3d-note').textContent='3D konnte nicht geladen werden. Prüf deine Internetverbindung.';setView('2d');return}
   const TH=window.THREE;
   if(!T3){
     const r=new TH.WebGLRenderer({canvas:cv,antialias:true,alpha:true});r.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -660,7 +790,7 @@ async function render3D(){
   }
   const {pivot,cam}=T3;
   while(pivot.children.length){const c=pivot.children.pop();c.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
-  const gn=derive(dims('now')),gs=derive(dims('start')),H=gn.H;
+  const gn=derive(dims(avT())),gs=derive(dims('start')),H=gn.H;
   const body=bodyGroup(TH,gn,new TH.MeshStandardMaterial({color:0x5fb6f2,roughness:.55,metalness:.04}));
   pivot.add(body);
   if(mkeys().length>1){const ghost=bodyGroup(TH,gs,new TH.MeshBasicMaterial({color:0x9aa1ac,transparent:true,opacity:.16,depthWrite:false}));ghost.renderOrder=2;pivot.add(ghost)}
@@ -738,8 +868,9 @@ document.addEventListener('click',e=>{
   if(b.dataset.tab)show(b.dataset.tab);
   if(b.dataset.go)show(b.dataset.go);
   if(b.dataset.start)startWO(b.dataset.start);
-  if(b.id==='v2d')setView(false);
-  if(b.id==='v3d'&&!b.disabled)setView(true);
+  if(b.id==='v2d')setView('2d');
+  if(b.id==='vside')setView('side');
+  if(b.id==='v3d'&&!b.disabled)setView('3d');
   if(b.dataset.chart){chartF=b.dataset.chart;renderChips();drawChart()}
   if(b.dataset.g!=null){const i=+b.dataset.g;setDay(d=>{d.water=i<d.water?i:i+1})}
 });
@@ -812,7 +943,7 @@ $('#g-next').onclick=()=>{
   if(GI<GS.length-1){GI++;showG();$('#g-in').focus();return}
   const m={};MF.forEach(f=>{if(draft[f]!=null)m[f]=draft[f]});
   if(!Object.keys(m).length){$('#g-last').textContent='Bitte mindestens einen Wert eintragen.';return}
-  S.measures[gDate]=m;persist('measures',gDate);renderBody();closeGuide();
+  S.measures[gDate]=m;persist('measures',gDate);AVS.t=null;renderBody();closeGuide();
   $('#m-saved').textContent='Messung vom '+fmtD(gDate)+' gespeichert.';
 };
 $('#g-in').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#g-next').click()}});
@@ -827,7 +958,10 @@ $('#pform').addEventListener('submit',e=>{
 /* Start */
 renderWorkouts();
 local.load();renderAll();
-try{if(localStorage.getItem('tagesringe-view')==='3d'&&!missing3D().length)setView(true)}catch(e){}
+$('#av-t').addEventListener('input',e=>{const n=mkeys().length-1,v=+e.target.value;AVS.t=v>=n-.001?null:v;avRedraw()});
+$('#av-t').addEventListener('change',e=>{const v=Math.round(+e.target.value),n=mkeys().length-1;AVS.t=v>=n?null:v;avRedraw()});
+$('#av-amp').addEventListener('input',e=>{AVS.amp=+e.target.value;try{localStorage.setItem('tagesringe-amp',AVS.amp)}catch(x){}avRedraw()});
+setView(AVS.view);
 
 (async()=>{
   let to;
