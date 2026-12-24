@@ -1146,21 +1146,61 @@ function avShorts(G,B,sd){
 <linearGradient id="avsg" x1="0" x2="1"><stop offset="0" stop-color="#2a4552"/><stop offset=".3" stop-color="#14232c"/><stop offset=".7" stop-color="#14232c"/><stop offset="1" stop-color="#2a4552"/></linearGradient></defs>
 <g mask="url(#avsm)"><rect x="${sd?90:60}" y="${f1(yt)}" width="${sd?120:180}" height="${f1(yc-yt)}" fill="url(#avsg)"/><rect x="0" y="${f1(yt)}" width="300" height="${f1(wb)}" fill="#3b6676" opacity=".9"/><rect x="0" y="${f1(yc-wb*.45)}" width="300" height="${f1(wb*.45)}" fill="#2e5361" opacity=".8"/><path d="${B.trunk}" fill="none" stroke="#bdeefa" stroke-opacity=".3" stroke-width="9" filter="url(#avrim)"/><path d="${B.trunk}" fill="none" stroke="#9fe3f2" stroke-opacity=".45" stroke-width="1"/>${sd?'':`<path d="M${f1(B.P([0,0])[0])} ${f1(yt+wb)}V${f1(P([0,G.y(LM.crotch)])[1]-2)}" stroke="#5f93a3" stroke-opacity=".5" stroke-width=".7" fill="none"/>`}</g>`;
 }
+/* front and side view as pictures of the 3D model: same body, glass, skin and shorts as in 3D */
+const AVM={cache:{},last:{},busy:null,abd:window.AVABD??.2};
+function avModelKey(sd){return JSON.stringify([sd,dims(avT()),mkeys().length>1?dims('start'):0])}
+function avModelImg(sd){const k=avModelKey(sd);if(AVM.cache[k])return AVM.last[sd]=AVM.cache[k];avModelMake(sd,k);return AVM.last[sd]||null}
+async function avModelMake(sd,key){
+  if(AVM.busy){AVM.next=[sd,key];return}AVM.busy=key;
+  try{await loadThree();await loadAnny()}catch(e){AVM.busy=null;AVM.off=1;return}
+  try{
+  const TH=window.THREE,dn=dims(avT()),gn=derive(dn),H=gn.H,TW=300*H/356,k=3,Wp=300*k,Hp=356*k;
+  if(!AVM.r){AVM.cv=document.createElement('canvas');AVM.r=new TH.WebGLRenderer({canvas:AVM.cv,antialias:true,alpha:true,preserveDrawingBuffer:true})}
+  const r=AVM.r;r.setPixelRatio(1);r.setSize(Wp,Hp,false);
+  const sc=new TH.Scene();
+  const abd=sd?0:AVM.abd,geo=annyGeometry(TH,dn,abd);
+  const Gf=abd?gn:hangG(gn),Bf=avPath(Gf,{top:6,h:356,cx:150});
+  const load=u=>new Promise(ok=>{const im=new Image();im.onload=()=>ok(im);im.src=u});
+  const im1=await load(avRelief(avLayers(Gf,Bf,false),{k:1024/356,def:Gf.def,groove:.85,gain:1,top:6,bot:362}));
+  const t1=new TH.CanvasTexture(annyWarp(im1,geo,H,TW,Bf.sil,annyChest(ANNY.sex[dn.W?'w':'m'],dn)));
+  let t2=new TH.CanvasTexture(document.createElement('canvas'));
+  if(sd){const im2=await load(reliefHB(gn,1));t2=new TH.CanvasTexture(annyWarp(im2,geo,H,TW,Bf.sil))}
+  const glass=annyGlass(TH,t1,t2,TW,H);glass.uniforms.relief={value:1};glass.uniforms.gain={value:1.35};
+  const grp=new TH.Group();grp.add(new TH.Mesh(geo,glass));grp.add(annySkin(TH,geo,gn.fat||0));if(ANNY.part)grp.add(annyShorts(TH,geo,H,gn.fat||0));
+  if(mkeys().length>1){const gs=annyGeometry(TH,dims('start'),abd),gm=new TH.Mesh(gs,new TH.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,blending:TH.AdditiveBlending,side:TH.DoubleSide,vertexShader:'varying vec3 vN;varying vec3 vV;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',fragmentShader:'varying vec3 vN;varying vec3 vV;void main(){float f=1.0-abs(dot(normalize(vN),vV));float a=smoothstep(.82,.97,f)*.55;gl_FragColor=vec4(vec3(1.0),a);}'}));gm.renderOrder=2;grp.add(gm)}
+  grp.rotation.y=sd?Math.PI/2:0;
+  const s2=318/H,ox=sd?-gn.toe*.28:0;grp.position.x=ox;sc.add(grp);
+  sc.add(new TH.HemisphereLight(0xffffff,0x2a3a48,.6));
+  const cam=new TH.OrthographicCamera(-150/s2,150/s2,H+8/s2,H-348/s2,-500,500);cam.position.set(0,0,200);
+  r.setClearColor(0x000000,0);r.render(sc,cam);
+  /* label anchors on the model surface (side view): front for the right labels, back for the left ones */
+  const an={};if(sd){const pp=geo.attributes.position.array,pt=ANNY.part,N=pp.length/3;
+    const spot=(fr,front,arm)=>{const y=H*fr;let best=null;for(let i=0;i<N;i++){if(Math.abs(pp[i*3+1]-y)>.8)continue;const isA=pt&&pt[i]===3;if(arm!==isA)continue;if(pp[i*3]>0&&!arm)continue;const z=pp[i*3+2];if(best==null||(front?z>best:z<best))best=z}return best==null?null:[best,H-y]};
+    Object.assign(an,{hals:spot(.835,true,false),brust:spot(.725,true,false),taille:spot(.62,true,false),bauch:spot(.585,true,false),olR:spot(.42,true,false),oaR:spot(.69,false,true),huefte:spot(.5,false,false),wade:spot(.27,false,false)})}
+  AVM.cache={...Object.fromEntries(Object.entries(AVM.cache).slice(-3)),[key]:{url:AVM.cv.toDataURL('image/png'),an}};
+  [geo,t1,t2,glass].forEach(o=>o.dispose&&o.dispose());
+  }catch(e){AVM.off=1;console.error(e)}
+  AVM.busy=null;const nx=AVM.next;AVM.next=null;if(nx&&!AVM.cache[nx[1]])avModelMake(...nx);else avRedraw();
+}
 function renderAvatar(){
   const ks=mkeys(),svg=$('#avatar'),n=ks.length,T=avT(),sd=AVS.view==='side',mode=sd?'side':'front';
   const gs=derive(dims('start')),gn=derive(dims(T)),A=avPath(gs,AV,mode),B=avPath(gn,AV,mode),G=gn,P=B.P,cur=f=>valAt(f,T);
   const st={armR:avStat('oaR',T,n),armL:avStat('oaL',T,n),legR:avStat('olR',T,n),legL:avStat('olL',T,n),torso:avStat(firstLast('bauch')[0]!=null?'bauch':'taille',T,n)};
   const clip=`<path d="${B.body}"/>${sd?`<path d="${B.arm}"/>`:''}${B.head.replace(/ style="[^"]*"/g,'')}`;
   let s=AVDEF+`<defs><clipPath id="avclip">${clip}</clipPath></defs>`;
+  const mimg=!AVM.off&&avModelImg(sd);
+  if(mimg)s+=`<g filter="url(#avglow)" fill="#58c4dc" opacity=".18">${clip}</g><image href="${mimg.url}" x="0" y="6" width="300" height="356"/>`;
+  else{
   if(n>1)s+=`<g fill="#fff" fill-opacity=".04" stroke="#fff" stroke-opacity=".35" stroke-width=".8" stroke-dasharray="2.5 2.5"><path d="${A.bodyNF}"/>${A.arm?`<path d="${A.arm}"/>`:''}${A.head.replace(/ style="[^"]*"/g,'')}</g>`;
   s+=`<g filter="url(#avglow)" fill="#58c4dc" opacity=".28">${clip}</g>`;
   const glass=d=>`<path d="${d}" fill="url(#avg)"/><g clip-path="url(#avclip)"><path d="${d}" fill="none" stroke="#effcff" stroke-opacity=".6" stroke-width="10" filter="url(#avrim)"/><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.4" transform="translate(2.6 0)" filter="url(#avhi)"/></g><path d="${d}" fill="none" stroke="#f2fdff" stroke-opacity=".7" stroke-width=".6" stroke-linejoin="round"/>`;
   s+=`<image href="${avImage(G,B,sd)}" x="0" y="6" width="300" height="356"/>`;
   s+=`<g clip-path="url(#avclip)"><path d="${B.body}${sd?B.arm:''}" fill="#d8f2f8" fill-opacity="${(.015+.06*G.fat).toFixed(3)}"/></g>`;
   s+=avShorts(G,B,sd);
+  }
   /* side view keeps the leader labels, the front view gets cards */
   if(sd){
-    const anchor=f=>{const[yy,x]=spotSide(G,f);return P([x,G.y(yy)])};
+    const anchor=f=>{const m=mimg&&mimg.an[f];if(m)return P(m);const[yy,x]=spotSide(G,f);return P([x,G.y(yy)])};
     const place=(list,side)=>{
       const items=list.filter(f=>firstLast(f)[1]!=null).map(f=>{const[x,yy]=anchor(f);return{f,x,y:yy,ly:yy}}).sort((a,b)=>a.y-b.y);
       for(let i=1;i<items.length;i++)items[i].ly=Math.max(items[i].ly,items[i-1].ly+27);
@@ -1195,7 +1235,7 @@ function renderAvatar(){
     $('#av-amp').value=AVS.amp;$('#av-amp-l').textContent=AVS.amp===1?'1× (echt)':de(AVS.amp)+'×';
   }
   $('#av-key').classList.toggle('hide',n<2);
-  $('#av-note').textContent=!n?'Trag deine ersten Maße ein. Dann formt sich der Avatar nach deinen Werten.':n===1?'Das ist deine Ausgangsform. Ab der nächsten Messung siehst du gestrichelt, wo du gestartet bist.':'Gestrichelt: deine Form am Start. '+(AVS.amp===1?'Veränderungen in echter Größe.':'Veränderungen '+de(AVS.amp)+'-fach verstärkt, damit du sie besser siehst.');
+  $('#av-note').textContent=!n?'Trag deine ersten Maße ein. Dann formt sich der Avatar nach deinen Werten.':n===1?'Das ist deine Ausgangsform. Ab der nächsten Messung zeigt dir eine feine Linie, wo du gestartet bist.':'Die feine Linie zeigt deine Form am Start. '+(AVS.amp===1?'Veränderungen in echter Größe.':'Veränderungen '+de(AVS.amp)+'-fach verstärkt, damit du sie besser siehst.');
   if(!S.profile.h)$('#av-note').textContent+=' Trag im Profil deine Größe ein, damit die Proportionen stimmen.';
   svg.setAttribute('aria-label','Avatar '+(sd?'von der Seite':'von vorn')+': '+MF.filter(f=>firstLast(f)[1]!=null).map(f=>{const a=firstLast(f)[0],b=cur(f);return ML[f]+' '+(n>1?sg(Math.round((b-a)*10)/10):de(b))+unit(f)}).join(', '));
   if(AVS.view==='3d')render3D();
@@ -1429,22 +1469,24 @@ function reliefH(G){const G2=hangG(G),B2=avPath(G2,{top:6,h:356,cx:150});return 
 let ANNY=null,annyP=null;
 function loadAnny(){
   if(ANNY)return Promise.resolve(ANNY);
-  if(!annyP)annyP=fetch('anny-body-2.bin').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(buf=>{
+  if(!annyP)annyP=fetch('anny-body-5.bin').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(buf=>{
     const n=new DataView(buf).getUint32(0,true),J=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n))),o=4+n;
     const arr=(T,[off,len])=>new T(buf,o+off,len);
-    ANNY={faces:arr(Uint16Array,J.faces),part:J.part?arr(Uint8Array,J.part):null,sex:{}};
+    ANNY={faces:arr(Uint16Array,J.faces),part:J.part?arr(Uint8Array,J.part):null,armw:J.armw?arr(Uint8Array,J.armw):null,sex:{}};
     for(const k in J.sex){const s=J.sex[k],sh={};for(const nm in s.shapes){const x=s.shapes[nm];sh[nm]={idx:arr(Uint16Array,x.idx),d:arr(Int8Array,x.d),sc:x.sc,dm:x.dm}}
-      ANNY.sex[k]={base:arr(Int16Array,s.base),meas:s.meas,shapes:sh}}
+      ANNY.sex[k]={base:arr(Int16Array,s.base),meas:s.meas,shapes:sh,joint:s.joint}}
     return ANNY}).catch(e=>{annyP=null;throw e});
   return annyP;
 }
-const ANNY_P=[['waist','measure-waist-circ-incr',.3],['belly','stomach-pregnant-incr',6,.55],['hips','measure-hips-circ-incr',.3],['seat','buttocks-volume-incr',.6],
-  ['bust','measure-bust-circ-incr',.3],['shoulder','measure-shoulder-dist-incr',.6],['thigh','measure-thigh-circ-incr',.3],['calf','measure-calf-circ-incr',.3],
-  ['neck','measure-neck-circ-incr',.3],['arm','measure-upperarm-circ-incr',.3],['weight','weight',.05]];
+const ANNY_P=[['waist','measure-waist-circ-incr',.8],['belly','stomach-pregnant-incr',14,.35],['hips','measure-hips-circ-incr',.3],['seat','buttocks-volume-incr',.6],
+  ['bust','measure-bust-circ-incr',2],['shoulder','measure-shoulder-dist-incr',3],['thigh','measure-thigh-circ-incr',.3],['calf','measure-calf-circ-incr',.3],
+  ['neck','measure-neck-circ-incr',.3],['arm','measure-upperarm-circ-incr',.3],['weight','weight',.002]];
 /* least squares on the circumferences (relative to height), each variant used with its + or - side */
+function annyChest(S,D){const cf=S.shapes['chestfat+'];return cf&&!D.W?Math.min(1.5,Math.max(0,((derive(D).fat||0)-.1)/.4)):0}
 function annyFit(S,D){
   const H=S.meas.H,sc=H/(D.H/100),t={hals:D.hals,brust:D.brust,taille:D.taille,bauch:D.bauch,huefte:D.huefte,ol:(D.olL+D.olR)/2,wade:D.wade,oa:(D.oaL+D.oaR)/2};
   const keys=Object.keys(t),r0={};keys.forEach(k=>r0[k]=t[k]/100*sc-S.meas[k]);
+  const ca0=annyChest(S,D);if(ca0)keys.forEach(k=>r0[k]-=ca0*(S.shapes['chestfat+'].dm[k]||0));
   const c=ANNY_P.map(()=>0),eff=(i,v)=>{const s=S.shapes[ANNY_P[i][1]+(v>=0?'+':'-')];return s?s.dm:{}};
   const res=()=>{const r={...r0};c.forEach((v,i)=>{const e=eff(i,v);keys.forEach(k=>r[k]-=Math.abs(v)*(e[k]||0))});return r};
   for(let it=0;it<60;it++)for(let i=0;i<c.length;i++){
@@ -1455,11 +1497,16 @@ function annyFit(S,D){
     c[i]=best}
   return c;
 }
-function annyGeometry(TH,D){
+function annyGeometry(TH,D,abd=0){
   const S=ANNY.sex[D.W?'w':'m'],c=annyFit(S,D),N=S.base.length/3,P=new Float32Array(N*3);
   for(let i=0;i<N*3;i++)P[i]=S.base[i]*1e-4;
+  /* men: chest fat grows with the fat layer (soft, slightly hanging chest) */
+  const cf=S.shapes['chestfat+'],ca=annyChest(S,D);
+  if(ca)for(let j=0;j<cf.idx.length;j++){const q=cf.idx[j]*3,o=j*3,a=ca*cf.sc;P[q]+=a*cf.d[o];P[q+1]+=a*cf.d[o+1];P[q+2]+=a*cf.d[o+2]}
   c.forEach((v,i)=>{if(Math.abs(v)<1e-3)return;const s=S.shapes[ANNY_P[i][1]+(v>=0?'+':'-')];if(!s)return;const a=Math.abs(v)*s.sc;
     for(let j=0;j<s.idx.length;j++){const q=s.idx[j]*3,o=j*3;P[q]+=a*s.d[o];P[q+1]+=a*s.d[o+1];P[q+2]+=a*s.d[o+2]}});
+  if(abd&&ANNY.armw&&S.joint){const aw=ANNY.armw;for(let i=0;i<N;i++){const w=aw[i]/255;if(!w)continue;const L=P[i*3]>0,j=S.joint[L?'L':'R'],a=abd*w*(L?1:-1),c=Math.cos(a),sn=Math.sin(a),x=P[i*3]-j[0],z=P[i*3+2]-j[2];
+    P[i*3]=j[0]+x*c-z*sn;P[i*3+2]=j[2]+x*sn+z*c}}
   const k=D.H/S.meas.H,pos=new Float32Array(N*3);
   for(let i=0;i<N;i++){pos[i*3]=P[i*3]*k;pos[i*3+1]=P[i*3+2]*k;pos[i*3+2]=-P[i*3+1]*k}
   let zc=0,n=0;for(let i=0;i<N;i++){const y=pos[i*3+1];if(y>D.H*.45&&y<D.H*.7){zc+=pos[i*3+2];n++}}zc/=n;for(let i=0;i<N;i++)pos[i*3+2]-=zc;
@@ -1474,7 +1521,7 @@ function annySil(geo,W,Hh,H,TW){
   x.fill('nonzero');x.lineWidth=.8;x.strokeStyle='#fff';x.stroke();return x.getImageData(0,0,W,Hh).data;
 }
 function runs(d,W,r,th){const o=[];let s=-1;for(let i=0;i<W;i++){const on=d[(r*W+i)*4+3]>th;if(on&&s<0)s=i;if(!on&&s>=0){if(i-s>1)o.push([s,i]);s=-1}}if(s>=0)o.push([s,W]);return o}
-function annyWarp(img,geo,H,TW,sil){
+function annyWarp(img,geo,H,TW,sil,chest=0){
   const W=img.width,Hh=img.height,src=document.createElement('canvas');src.width=W;src.height=Hh;const sx=src.getContext('2d',{willReadFrequently:true});
   const k=W/300;sx.setTransform(k,0,0,k,0,-6*k);sx.fillStyle='#fff';sil.forEach(d=>sx.fill(new Path2D(d)));sx.setTransform(1,0,0,1,0,0);const sd=sx.getImageData(0,0,W,Hh).data;sx.clearRect(0,0,W,Hh);sx.drawImage(img,0,0);
   const ad=annySil(geo,W,Hh,H,TW),out=document.createElement('canvas');out.width=W;out.height=Hh;const ox=out.getContext('2d');
@@ -1486,6 +1533,7 @@ function annyWarp(img,geo,H,TW,sil){
   const mk=document.createElement('canvas');mk.width=W;mk.height=Hh;const mx=mk.getContext('2d');const id=mx.createImageData(W,Hh);id.data.set(ad);mx.putImageData(id,0,0);
   const sm=document.createElement('canvas');sm.width=Math.ceil(W/10);sm.height=Math.ceil(Hh/10);const smx=sm.getContext('2d');smx.drawImage(mk,0,0,sm.width,sm.height);
   if(!window.NOFADE){ox.globalCompositeOperation='destination-in';ox.imageSmoothingEnabled=true;ox.drawImage(sm,0,0,W,Hh);ox.drawImage(sm,0,0,W,Hh);ox.globalCompositeOperation='source-over';}
+  if(chest){const k=out.width/TW;ox.globalCompositeOperation='destination-out';for(const sx of[-1,1]){const cx=(sx*9.5/TW+.5)*out.width,cy=(1-.7)*out.height,g=ox.createRadialGradient(cx,cy,0,cx,cy,11*k);g.addColorStop(0,'rgba(0,0,0,'+Math.min(.85,chest*.6)+')');g.addColorStop(1,'rgba(0,0,0,0)');ox.fillStyle=g;ox.fillRect(cx-12*k,cy-12*k,24*k,24*k)}ox.globalCompositeOperation='source-over'}
   return out;
 }
 /* boxer shorts: the hip and thigh part of the skin, lifted a few millimetres, cut straight at waistband and legs */
@@ -1518,6 +1566,11 @@ function bodyGroup(TH,G,mat,h,key,D){
   if(D&&ANNY&&!key&&geo.userData.fit){grp.add(annySkin(TH,geo,G.fat||0));if(ANNY.part)grp.add(annyShorts(TH,geo,D.H,G.fat||0))}
   return grp;
 }
+function annyGlass(TH,tex,tex2,TW,H){
+  return new TH.ShaderMaterial({transparent:true,depthWrite:false,side:TH.DoubleSide,blending:TH.AdditiveBlending,uniforms:{map:{value:tex},map2:{value:tex2},box:{value:new TH.Vector2(TW,H)}},
+    vertexShader:'varying vec3 vN;varying vec3 vV;varying vec3 vP;varying float vZ;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vP=position;vZ=normal.z;vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
+    fragmentShader:'uniform float gain;uniform float relief;uniform sampler2D map;uniform sampler2D map2;uniform vec2 box;varying vec3 vN;varying vec3 vV;varying vec3 vP;varying float vZ;void main(){vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;float f=pow(1.0-abs(dot(n,vV)),1.35);float up=max(n.y,0.0);vec3 L=normalize(vec3(.5,.8,.7));float l=max(dot(n,L),0.0);float sp=pow(max(dot(n,normalize(L+vV)),0.0),32.0);vec2 uv=vec2(vP.x/box.x+.5,vP.y/box.y);vec4 tx=texture2D(map,uv),tb=texture2D(map2,uv);float m=(tx.a*tx.r*smoothstep(.2,.7,vZ)+tb.a*tb.r*smoothstep(.2,.7,-vZ))*(gl_FrontFacing?relief:0.0);float fr=gl_FrontFacing?1.0:.07;vec3 c=mix(vec3(.1,.3,.37),vec3(.9,1.0,1.0),f)+vec3(.35,.45,.48)*up*up+vec3(.7,.9,.95)*sp*.6+vec3(.8,.95,1.0)*m*.6;gl_FragColor=vec4(c,((.01+.45*f+.2*up*up+.2*sp)*fr+m*.45)*gain);}'});
+}
 async function render3D(){
   const box=$('#av3d'),cv=$('#av3d canvas');
   try{await loadThree()}catch(e){$('#v3d-note').textContent='3D konnte nicht geladen werden. Prüf deine Internetverbindung.';setView('2d');return}
@@ -1548,14 +1601,12 @@ async function render3D(){
   if(!T3.tex){T3.tex=new TH.CanvasTexture(document.createElement('canvas'))}
   const G2=hangG(gn);
   const B2=avPath(G2,{top:6,h:356,cx:150}),rel=avRelief(avLayers(G2,B2,false),{k:1024/356,def:G2.def,groove:.85,gain:1,top:6,bot:362});
-  const img=new Image();img.onload=()=>{T3.tex.image=T3.ageo?annyWarp(img,T3.ageo,H,TW,B2.sil):img;T3.tex.needsUpdate=true;T3.draw()};
+  const img=new Image();img.onload=()=>{T3.tex.image=T3.ageo?annyWarp(img,T3.ageo,H,TW,B2.sil,annyChest(ANNY.sex[gn.W?'w':'m'],dims(avT()))):img;T3.tex.needsUpdate=true;T3.draw()};
   img.src=rel;
   if(!T3.tex2){T3.tex2=new TH.CanvasTexture(document.createElement('canvas'))}
   const img2=new Image();img2.onload=()=>{T3.tex2.image=T3.ageo?annyWarp(img2,T3.ageo,H,TW,B2.sil):img2;T3.tex2.needsUpdate=true;T3.draw()};img2.src=reliefHB(gn,1);
   /* glass: see-through in the middle, glowing where the skin turns away from view */
-  const glass=new TH.ShaderMaterial({transparent:true,depthWrite:false,side:TH.DoubleSide,blending:TH.AdditiveBlending,uniforms:{map:{value:T3.tex},map2:{value:T3.tex2},box:{value:new TH.Vector2(TW,H)}},
-    vertexShader:'varying vec3 vN;varying vec3 vV;varying vec3 vP;varying float vZ;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vP=position;vZ=normal.z;vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
-    fragmentShader:'uniform float relief;uniform sampler2D map;uniform sampler2D map2;uniform vec2 box;varying vec3 vN;varying vec3 vV;varying vec3 vP;varying float vZ;void main(){vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;float f=pow(1.0-abs(dot(n,vV)),1.35);float up=max(n.y,0.0);vec3 L=normalize(vec3(.5,.8,.7));float l=max(dot(n,L),0.0);float sp=pow(max(dot(n,normalize(L+vV)),0.0),32.0);vec2 uv=vec2(vP.x/box.x+.5,vP.y/box.y);vec4 tx=texture2D(map,uv),tb=texture2D(map2,uv);float m=(tx.a*tx.r*smoothstep(.2,.7,vZ)+tb.a*tb.r*smoothstep(.2,.7,-vZ))*(gl_FrontFacing?relief:0.0);float fr=gl_FrontFacing?1.0:.07;vec3 c=mix(vec3(.1,.3,.37),vec3(.9,1.0,1.0),f)+vec3(.35,.45,.48)*up*up+vec3(.7,.9,.95)*sp*.6+vec3(.8,.95,1.0)*m*.6;gl_FragColor=vec4(c,(.01+.45*f+.2*up*up+.2*sp)*fr+m*.45);}'});
+  const glass=annyGlass(TH,T3.tex,T3.tex2,TW,H);glass.uniforms.gain={value:1};
   const dn=dims(avT());glass.uniforms.relief={value:1};const body=bodyGroup(TH,gn,glass,AVS.drag?2:1.1,null,dn);
   pivot.add(body);
   if(mkeys().length>1){const ghost=bodyGroup(TH,gs,new TH.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.04,depthWrite:false}),1.5,JSON.stringify(dims('start')),dims('start'));ghost.renderOrder=2;pivot.add(ghost)}
