@@ -218,6 +218,9 @@ section.box h2 small{font-size:13px;color:var(--mute)}
 .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .form label{font-size:13px;color:var(--mute);display:grid;gap:4px}
 .form .full{grid-column:1/-1}
+.av-fit{border:1px dashed var(--line);border-radius:14px;padding:10px 12px 12px;margin:6px 0 0;min-width:0}
+.av-fit legend{padding:0 6px;font-size:13px;font-weight:600;color:var(--mute)}
+.av-fit .note{margin:0 0 8px}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
 th,td{text-align:end;padding:8px 6px;border-bottom:1px solid var(--line)}
@@ -279,6 +282,15 @@ th{color:var(--mute);font-weight:400}
       <label>Gläser Wasser / Tag<input type="number" inputmode="numeric" min="1" max="20" id="p-wg"></label>
       <label>Trainingsminuten / Tag<input type="number" inputmode="numeric" min="5" max="90" id="p-tg"></label>
       <label>Schritte / Tag<input type="number" inputmode="numeric" step="500" min="1000" id="p-sg"></label>
+      <fieldset class="full av-fit"><legend>Nur für die Körper-Figur</legend>
+        <p class="note">Freiwillig. Diese Maße fließen nicht in deine Messungen oder den Verlauf ein, sie machen nur die Figur passender. Einmal messen reicht.</p>
+        <div class="form">
+        <label>Schritthöhe (cm)<input type="number" inputmode="numeric" id="p-ib" placeholder="Innenbein"></label>
+        <label>Schulterumfang (cm)<input type="number" step="0.5" inputmode="decimal" id="p-sch" placeholder="breiteste Stelle"></label>
+        <label>Handgelenk (cm)<input type="number" step="0.5" inputmode="decimal" id="p-hg" placeholder="schmalste Stelle"></label>
+        <label>Knöchel (cm)<input type="number" step="0.5" inputmode="decimal" id="p-kn" placeholder="über dem Knochen"></label>
+        </div>
+      </fieldset>
       <button class="pri full" type="submit">Profil speichern</button>
     </form>
     <p class="saved" id="p-saved"></p>
@@ -516,7 +528,8 @@ function dims(which,amp=AVS.amp){
   const olL=val('olL')??val('olR')??(bmi?(W?1.5*bmi+22:1.4*bmi+22):(W?58:58)),olR=val('olR')??olL;
   const oaL=val('oaL')??val('oaR')??(bmi?(W?.9*bmi+7:.9*bmi+10):(W?28:32)),oaR=val('oaR')??oaL;
   const wade=est('wade',b=>.75*b+18,(olL+olR)/2*.64),hals=W?est('hals',b=>.45*b+22,33):est('hals',b=>.5*b+25,39);
-  return{W,H,brust,taille,bauch,huefte,olL,olR,oaL,oaR,wade,hals};
+  const schulter=S.profile.sch||null,hand=S.profile.hg||null,knoechel=S.profile.kn||null,ib=S.profile.ib&&S.profile.h?S.profile.ib:null;
+  return{W,H,brust,taille,bauch,huefte,olL,olR,oaL,oaR,wade,hals,schulter,hand,knoechel,ib};
 }
 /* Landmarks as fraction of body height, measured from the top of the head */
 const LM={neck:.135,sh:.205,arm:.27,chest:.30,waist:.40,belly:.45,hip:.52,crotch:.56,thigh:.6,knee:.735,calf:.80,ankle:.95,elbow:.40,wrist:.515};
@@ -530,7 +543,9 @@ function mono(xs,ys){
   return x=>{if(x<=xs[0])return ys[0];if(x>=xs[n-1])return ys[n-1];let i=0;while(x>xs[i+1])i++;const h=xs[i+1]-xs[i],t=(x-xs[i])/h,t2=t*t,t3=t2*t;return(2*t3-3*t2+1)*ys[i]+(t3-2*t2+t)*h*m[i]+(-2*t3+3*t2)*ys[i+1]+(t3-t2)*h*m[i+1]};
 }
 function derive(D){
-  const {H}=D,E=(C,k)=>Math.max(C,1)/(Math.PI*Math.sqrt(2*(1+1/(k*k)))),y=f=>f*H;
+  const {H}=D,E=(C,k)=>Math.max(C,1)/(Math.PI*Math.sqrt(2*(1+1/(k*k))));
+  /* inside leg length moves the crotch: everything above and below is stretched evenly */
+  const cr=D.ib?Math.min(.6,Math.max(.5,1-D.ib/H)):LM.crotch,y=f=>H*(f<=LM.crotch?f*cr/LM.crotch:cr+(f-LM.crotch)*(1-cr)/(1-LM.crotch));
   const W=D.W,G={H,y,W};
   const k=W?[1.22,1.36,1.28,1.46]:[1.4,1.3,1.2,1.38];
   G.chestA=E(D.brust,k[0]);G.chestB=G.chestA/k[0];
@@ -539,10 +554,13 @@ function derive(D){
   G.hipA=E(D.huefte,k[3]);G.hipB=G.hipA/k[3];
   const ol=(D.olL+D.olR)/2,oa=(D.oaL+D.oaR)/2;
   G.thighA=E(ol,1.08);G.thighB=G.thighA/1.08;
-  G.kneeA=E(ol*.66,1.05);G.calfA=E(D.wade,1.05);G.ankleA=E(D.wade*.6,1.1);
-  G.uaA=E(oa,1.05);G.elbowA=G.uaA*.8;G.faA=G.uaA*.88;G.wristA=G.uaA*.52;
-  G.neckR=D.hals/(2*Math.PI);G.handW=H*.026;G.footW=H*.031;
-  G.J=W?G.chestA*.93+G.uaA*.62:G.chestA+G.uaA*.72;G.sh=G.J+G.uaA*(W?.4:.55);
+  G.kneeA=E(ol*.66,1.05);G.calfA=E(D.wade,1.05);/* ankle: own measure if given, otherwise from the calf, a little stronger or finer with the wrist (bone build) */
+  G.ankleA=D.knoechel?E(D.knoechel,1.1):E(D.wade*.6,1.1)*(D.hand?Math.min(1.1,Math.max(.9,D.hand/(W?15.5:17.5))):1);
+  G.uaA=E(oa,1.05);G.elbowA=G.uaA*.8;G.faA=G.uaA*.88;G.wristA=D.hand?E(D.hand,1.25):G.uaA*.52;
+  G.neckR=D.hals/(2*Math.PI);G.handW=H*.026*(D.hand?Math.min(1.15,Math.max(.85,D.hand/(W?15.5:17.5))):1);G.footW=H*.031;
+  G.J=W?G.chestA*.93+G.uaA*.62:G.chestA+G.uaA*.72;
+  /* shoulder girth sets how far the shoulder caps reach out (outer edge = J + 1.3 upper arm radius) */
+  if(D.schulter)G.J=Math.max(G.chestA*.85+G.uaA*.5,Math.min(E(D.schulter,1.75)-G.uaA*1.2,G.chestA*1.1+G.uaA*.9));G.sh=G.J+G.uaA*(W?.4:.55);
   G.lx=Math.max(G.hipA-G.thighA*.95,G.thighA+.4);
   const hipOut=Math.max(G.hipA,G.lx+G.thighA);
   /* side profile (half width) and depth of the trunk, smooth through the landmarks */
@@ -1131,7 +1149,7 @@ function trunkP(G,rings){
 }
 function bodySDF(G,RH,RB){
   G=Object.assign({},G,G.hang);
-  const H=G.H,Y=f=>H-f*H,fb=(f,b)=>({z:(f+b)/2,b:(f-b)/2});
+  const H=G.H,Y=f=>H-G.y(f),fb=(f,b)=>({z:(f+b)/2,b:(f-b)/2});
   /* for women the bust is modelled as two soft shapes instead of a band, so the trunk itself gets a plain front */
   const zy3=G.W?mono([LM.waist,LM.belly,LM.hip],[0,(G.bellyB-G.waistB)*.5,0]):G.zy,fk3=G.W?mono([.262,LM.waist,LM.crotch],[1,1,.94]):G.fk;
   const cz=f=>zy3(f)+G.dy(f)*(fk3(f)-G.bk(f))/2,bz=f=>G.dy(f)*(fk3(f)+G.bk(f))/2,fr0=cz(.262)+bz(.262),bk0=cz(.262)-bz(.262);
@@ -1282,7 +1300,7 @@ function reliefHB(G,img){
 function hangG(G){const G2=Object.assign({},G,G.hang);let a=-.09;for(;a<.4;a+=.004)if(G2.J+G.H*.2*Math.sin(a)+G.H*.115*Math.sin(a+.09)>=G.hang.wx)break;G2.armA=a;return G2}
 function reliefH(G){const G2=hangG(G),B2=avPath(G2,{top:6,h:356,cx:150});return avRelief(avLayers(G2,B2,false),{k:1.6,def:G2.def,groove:.85,gain:1,top:6,bot:362,height:1})}
 function bodyGroup(TH,G,mat,h,key){
-  const grp=new TH.Group(),H=G.H,Y=f=>H-f*H;
+  const grp=new TH.Group(),H=G.H,Y=f=>H-G.y(f);
   let geo=key&&SDFC[key];
   if(!geo){geo=sdfGeometry(TH,bodySDF(G,reliefH(G),reliefHB(G)),h);if(key){Object.keys(SDFC).forEach(k=>{SDFC[k].dispose();delete SDFC[k]});SDFC[key]=geo}}
     const m=new TH.Mesh(geo,mat);if(key)m.userData.keep=1;grp.add(m);
@@ -1386,7 +1404,7 @@ function renderBody(){
 }
 function fillProfile(){
   const p=S.profile;
-  $('#p-nm').value=p.nm||'';$('#p-sex').value=p.sex==='w'?'w':'m';$('#p-age').value=p.age??'';$('#p-h').value=p.h??'';$('#p-goal').value=p.goal??'';
+  $('#p-nm').value=p.nm||'';$('#p-sex').value=p.sex==='w'?'w':'m';$('#p-age').value=p.age??'';$('#p-h').value=p.h??'';$('#p-ib').value=p.ib??'';$('#p-sch').value=p.sch??'';$('#p-hg').value=p.hg??'';$('#p-kn').value=p.kn??'';$('#p-goal').value=p.goal??'';
   $('#p-wg').value=p.wg;$('#p-tg').value=p.tg;$('#p-sg').value=p.sg;
 }
 function renderAll(){renderToday();renderBody();fillProfile()}
@@ -1484,7 +1502,7 @@ $('#g-in').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault()
 $('#pform').addEventListener('submit',e=>{
   e.preventDefault();if(!ready)return;
   const p=S.profile,g=id=>num($(id).value);
-  p.nm=$('#p-nm').value.trim();p.sex=$('#p-sex').value;p.age=g('#p-age');p.h=g('#p-h');p.goal=g('#p-goal');
+  p.nm=$('#p-nm').value.trim();p.sex=$('#p-sex').value;p.age=g('#p-age');p.h=g('#p-h');p.ib=g('#p-ib');p.sch=g('#p-sch');p.hg=g('#p-hg');p.kn=g('#p-kn');p.goal=g('#p-goal');
   p.wg=Math.min(20,Math.max(1,Math.round(g('#p-wg')||8)));p.tg=Math.min(90,Math.max(5,Math.round(g('#p-tg')||15)));p.sg=Math.max(1000,Math.round(g('#p-sg')||8000));
   persist('profile');renderAll();$('#p-saved').textContent='Profil gespeichert.';
 });
