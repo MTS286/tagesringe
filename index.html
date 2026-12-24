@@ -80,6 +80,7 @@ section.box h2 small{font-size:13px;color:var(--mute)}
 .steps input{flex:1}
 .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;font-size:11px;color:var(--mute)}
 .week svg{width:100%;max-width:40px;height:auto;display:block;margin:0 auto 3px}
+.week small{display:block;font-size:10px;color:var(--t)}
 .streak{font-size:14px;color:var(--mute);margin-top:10px}
 </style>
 <main class="wrap" id="tab-heute">
@@ -88,7 +89,7 @@ section.box h2 small{font-size:13px;color:var(--mute)}
     <svg id="rings" viewBox="0 0 200 200" role="img" aria-label="Tagesringe"></svg>
     <div class="legend">
       <div><b id="lw">0/8</b><span><i style="background:var(--w)"></i>Gläser</span></div>
-      <div><b id="lt">0/15</b><span><i style="background:var(--t)"></i>Min. Training</span></div>
+      <div><b id="lt">0/15</b><span><i style="background:var(--t)"></i><span id="lt-l">Min. Training</span></span></div>
       <div><b id="ls">0</b><span><i style="background:var(--s)"></i>Schritte</span></div>
     </div>
     <p class="done-msg" id="done-msg"></p>
@@ -103,7 +104,7 @@ section.box h2 small{font-size:13px;color:var(--mute)}
   <section class="box">
     <h2>Training <small id="t-sub">Ziel: 15 Minuten</small></h2>
     <div id="t-list" style="font-size:15px;color:var(--mute)">Heute noch kein Workout.</div>
-    <div class="row"><button class="pri" data-go="training">Workout auswählen</button></div>
+    <div class="row"><button id="t-rest">Heute Ruhetag</button><button class="pri" id="t-go" data-go="training">Workout auswählen</button></div>
   </section>
 
   <section class="box">
@@ -128,10 +129,20 @@ section.box h2 small{font-size:13px;color:var(--mute)}
 .wo .ex{grid-column:1/-1;font-size:13px;color:var(--mute)}
 .wo button{grid-column:1/-1;justify-self:start;border-color:var(--t);color:var(--t);margin-top:6px}
 .intro{color:var(--mute);margin:18px 0 0;font-size:15px}
+.plan{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.plan button{padding:6px 0;min-height:52px;font-size:14px;line-height:1.25}
+.plan button small{display:block;font-size:10px;color:var(--mute)}
+.plan button[aria-pressed=true]{border-color:var(--t);color:var(--t)}
+.plan button[aria-pressed=true] small{color:var(--t)}
 </style>
 <main class="wrap hide" id="tab-training">
   <p class="intro">Alle Workouts ohne Geräte, 40 Sekunden Übung und 20 Sekunden Pause. Ein Stuhl und etwas Platz reichen.</p>
   <div class="wo" id="workouts"></div>
+  <section class="box">
+    <h2>Geplante Ruhetage <small>Tippe die Tage an, an denen du nicht trainierst</small></h2>
+    <div class="plan" id="plan"></div>
+    <p class="note">An einem Ruhetag bestätigst du unter „Heute“ deine Erholung, dann schließt sich der Trainingsring. Wasser und Schritte zählen weiter wie sonst.</p>
+  </section>
 </main>
 
 <style>
@@ -400,7 +411,11 @@ function persist(kind,key){
 function setStatus(t){$('#status').textContent=t}
 
 function day(k=today()){return S.days[k]||{water:0,steps:0,mins:0,done:[]}}
-function pcts(d){const p=S.profile;return[Math.min(d.water/p.wg,1),Math.min(d.mins/p.tg,1),Math.min(d.steps/p.sg,1)]}
+/* Ruhetage: profile.rd = geplante Wochentage (0 = So … 6 = Sa), days[k].rest = an diesem Tag bestätigt. Beide Felder sind optional.
+   Nur die Bestätigung schließt den Ring, deshalb ändert ein neuer Plan keine vergangenen Tage. */
+const WD=['So','Mo','Di','Mi','Do','Fr','Sa'];
+const restDays=()=>Array.isArray(S.profile.rd)?S.profile.rd:[];
+function pcts(d){const p=S.profile;return[Math.min(d.water/p.wg,1),d.rest?1:Math.min(d.mins/p.tg,1),Math.min(d.steps/p.sg,1)]}
 
 function ringSVG(p,big){
   const R=big?[90,74,58]:[84,62,40],W=big?10:16,C=['var(--w)','var(--t)','var(--s)'];
@@ -412,18 +427,23 @@ function renderToday(){
   const d=day(),p=S.profile,pc=pcts(d);
   $('#rings').innerHTML=ringSVG(pc,true);
   $('#lw').textContent=d.water+'/'+p.wg;
-  $('#lt').textContent=d.mins+'/'+p.tg;
+  const trained=d.mins>=p.tg,resting=!!d.rest&&!trained,planned=restDays().includes(new Date().getDay())&&!d.rest&&!trained;
+  $('#lt').textContent=resting?'Ruhetag':d.mins+'/'+p.tg;
+  $('#lt-l').textContent=resting?'Training':'Min. Training';
   $('#ls').textContent=d.steps.toLocaleString('de-DE');
   const closed=pc.filter(x=>x>=1).length;
   $('#done-msg').textContent=closed===3?'Alle drei Ringe geschlossen. Stark!':closed?closed+' von 3 Ringen geschlossen':'';
-  $('#rings').setAttribute('aria-label',`Wasser ${d.water} von ${p.wg} Gläsern, Training ${d.mins} von ${p.tg} Minuten, ${d.steps} von ${p.sg} Schritten`);
+  $('#rings').setAttribute('aria-label',`Wasser ${d.water} von ${p.wg} Gläsern, Training ${resting?'Ruhetag':d.mins+' von '+p.tg+' Minuten'}, ${d.steps} von ${p.sg} Schritten`);
   $('#glasses').innerHTML=Array.from({length:Math.max(p.wg,d.water)},(_,i)=>`<button class="glass${i<d.water?' empty':''}" data-g="${i}" aria-label="Glas ${i+1} ${i<d.water?'ausgetrunken':'voll'}">${GLASS}</button>`).join('');
-  $('#t-sub').textContent='Ziel: '+p.tg+' Minuten';
-  $('#t-list').innerHTML=d.done.length?d.done.map(id=>{const w=WO.find(o=>o.id===id);return w?'✓ '+esc(w.n)+' ('+wMin(w)+' Min.)':''}).join('<br>'):'Heute noch kein Workout.';
+  $('#t-sub').textContent=resting||planned?'Heute ist Ruhetag':'Ziel: '+p.tg+' Minuten';
+  $('#t-list').innerHTML=d.done.length?d.done.map(id=>{const w=WO.find(o=>o.id===id);return w?'✓ '+esc(w.n)+' ('+wMin(w)+' Min.)':''}).join('<br>'):resting||planned?'':'Heute noch kein Workout.';
+  if(resting||planned)$('#t-list').insertAdjacentHTML('beforeend',(d.done.length?'<br>':'')+(resting?'✓ Ruhetag bestätigt. Erholung gehört zum Training.':'Für heute ist Erholung geplant. Bestätige den Ruhetag, dann schließt sich dein Trainingsring.'));
+  const rb=$('#t-rest');rb.textContent=d.rest?'Ruhetag zurücknehmen':planned?'Ruhetag bestätigen':'Heute Ruhetag';
+  rb.classList.toggle('hide',trained&&!d.rest);rb.classList.toggle('pri',planned);$('#t-go').classList.toggle('pri',!planned&&!resting);
   const si=$('#steps');if(document.activeElement!==si)si.value=d.steps||'';
-  const now=new Date(),wd=['So','Mo','Di','Mi','Do','Fr','Sa'];
+  const now=new Date();
   let html='';
-  for(let i=6;i>=0;i--){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);html+=`<div><svg viewBox="0 0 200 200" aria-hidden="true">${ringSVG(pcts(day(ds(t))),false)}</svg>${i?wd[t.getDay()]:'Heute'}</div>`}
+  for(let i=6;i>=0;i--){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);const x=day(ds(t));html+=`<div><svg viewBox="0 0 200 200" aria-hidden="true">${ringSVG(pcts(x),false)}</svg>${i?WD[t.getDay()]:'Heute'}${x.rest&&x.mins<p.tg?'<small>Ruhe</small>':''}</div>`}
   $('#week').innerHTML=html;
   let st=0;for(let i=0;i<400;i++){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);if(pcts(day(ds(t))).every(x=>x>=1))st++;else if(i>0)break}
   $('#streak').textContent=st?st+(st===1?' Tag':' Tage')+' in Folge alle Ringe geschlossen':'Schließ heute alle drei Ringe und starte deine Serie.';
@@ -431,6 +451,16 @@ function renderToday(){
   $('#today-label').textContent=now.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
 }
 function setDay(fn){if(!ready)return;const k=today(),d={...day(k),done:[...day(k).done]};fn(d);S.days[k]=d;renderToday();persist('days',k)}
+
+function renderPlan(){
+  const rd=restDays();
+  $('#plan').innerHTML=[1,2,3,4,5,6,0].map(n=>`<button data-rd="${n}" aria-pressed="${rd.includes(n)}">${WD[n]}<small>${rd.includes(n)?'Ruhe':'Sport'}</small></button>`).join('');
+}
+function toggleRestDay(n){
+  if(!ready)return;
+  const rd=restDays();S.profile.rd=rd.includes(n)?rd.filter(x=>x!==n):[...rd,n].sort();
+  persist('profile');renderPlan();renderToday();$(`#plan [data-rd="${n}"]`).focus();
+}
 
 const wMin=w=>w.r*w.x.length;
 function renderWorkouts(){
@@ -1671,7 +1701,7 @@ function fillProfile(){
   $('#p-nm').value=p.nm||'';$('#p-sex').value=p.sex==='w'?'w':'m';$('#p-age').value=p.age??'';$('#p-h').value=p.h??'';$('#p-ib').value=p.ib??'';$('#p-sch').value=p.sch??'';$('#p-hg').value=p.hg??'';$('#p-kn').value=p.kn??'';$('#p-goal').value=p.goal??'';
   $('#p-wg').value=p.wg;$('#p-tg').value=p.tg;$('#p-sg').value=p.sg;
 }
-function renderAll(){renderToday();renderBody();fillProfile()}
+function renderAll(){renderToday();renderPlan();renderBody();fillProfile()}
 
 /* Tabs */
 function show(t){
@@ -1683,6 +1713,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.tab)show(b.dataset.tab);
   if(b.dataset.go)show(b.dataset.go);
+  if(b.dataset.rd!=null)toggleRestDay(+b.dataset.rd);
   if(b.dataset.start)startWO(b.dataset.start);
   if(b.id==='v2d')setView('2d');
   if(b.id==='vside')setView('side');
@@ -1690,6 +1721,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.chart){chartF=b.dataset.chart;renderChips();drawChart();if(b.classList.contains('av-card'))$('#chart').scrollIntoView({behavior:'smooth',block:'center'})}
   if(b.dataset.g!=null){const i=+b.dataset.g;setDay(d=>{d.water=i<d.water?i:i+1})}
 });
+$('#t-rest').onclick=()=>setDay(d=>{if(d.rest)delete d.rest;else d.rest=true});
 $('#w-plus').onclick=()=>setDay(d=>{d.water++});
 $('#w-minus').onclick=()=>setDay(d=>{d.water=Math.max(0,d.water-1)});
 $('#s-add').onclick=()=>setDay(d=>{d.steps+=1000});
