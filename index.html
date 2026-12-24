@@ -640,7 +640,10 @@ function armFrame(G,side=1){
   const {H,y,J}=G,f0=.2,fe=LM.elbow,a1=G.armA,a2=G.armA+.09,st=.0025;
   const ang=f=>f<fe-.03?a1:f>fe+.03?a2:a1+(a2-a1)*((f-fe+.03)/.06);
   const S=[];let x=J,yy=y(f0);
-  for(let f=f0;f<=.68;f+=st){const a=ang(f);S.push([x,yy,a]);x+=Math.sin(a)*H*st;yy+=Math.cos(a)*H*st}
+  /* proportions: the arm parameter keeps the old landmarks, but the upper arm is drawn shorter and the forearm longer
+     (elbow at about 37.5 % of height from the top, wrist unchanged) */
+  const sc=f=>f<fe?(.375-f0)/(fe-f0):f<LM.wrist?(LM.wrist-.375)/(LM.wrist-fe):1;
+  for(let f=f0;f<=.68;f+=st){const a=ang(f),l=H*st*sc(f);S.push([x,yy,a]);x+=Math.sin(a)*l;yy+=Math.cos(a)*l}
   return(f,v)=>{let b;const i=Math.round((f-f0)/st);
     if(i<0){const d=(f-f0)*H;b=[J+Math.sin(a1)*d,y(f0)+Math.cos(a1)*d,a1]}else b=S[Math.min(i,S.length-1)];
     return[side*(b[0]+v*Math.cos(b[2])),b[1]-v*Math.sin(b[2])]};
@@ -666,22 +669,26 @@ function frontParts(G){
     [lx-ankleA,y(.94)],[lx-ankleA*1.12,y(.9)],[lx-calfA*.9,y(.79)],[lx-kneeA*.95,y(LM.knee)],[lx-thighA*.85,y(.64)],[Math.max(lx-thighA*.95,.6),y(.585)],[0,y(.572)]);
   const trunk=[...R,...R.slice(0,-1).reverse().map(([a,b])=>[-a,b])],sg=Math.sign(area(trunk));
   const fix=p=>Math.sign(area(p))===sg?p:p.slice().reverse();
-  const wo=mono([.19,.215,.25,.285,.33,.385,LM.elbow,.43,.47,LM.wrist,.545,.575],[uaA*.85,uaA*1.3,uaA*1.25,uaA*.95,uaA*.95,elbowA*1.05,elbowA*1.02,faA*1.12,faA*.9,wristA*1.02,handW*.98,handW*.9]);
-  const wi=mono([.2,.235,.27,.32,.37,LM.elbow,.43,.47,LM.wrist,.545,.575],[uaA*.6,uaA*.92,uaA*.98,uaA*1.04,uaA*.86,elbowA*.95,faA*1.0,faA*.82,wristA*1.0,handW*.86,handW*.82]);
-  const arms=[],fingers=[];
+  const wo=mono([.19,.215,.25,.285,.33,.385,LM.elbow,.43,.47,LM.wrist,.545,.575],[uaA*.85,uaA*1.16,uaA*1.1,uaA*1.02,uaA*.98,elbowA*1.0,elbowA*1.02,faA*1.12,faA*.9,wristA*1.02,handW*.98,handW*.9]);
+  const wi=mono([.2,.235,.27,.32,.37,LM.elbow,.43,.47,LM.wrist,.545,.575],[uaA*.6,uaA*.92,uaA*.98,uaA*1.02,uaA*.9,elbowA*.95,faA*.98,faA*.82,wristA*1.0,handW*.86,handW*.82]);
+  const arms=[],fingers=[],mitt=[];
   for(const s of[1,-1]){
     const A=armFrame(G,s),o=[],i=[];
     for(let f=.19;f<=.575;f+=.006){o.push(A(f,wo(f)));i.push(A(f,-wi(f)))}
-    o.push(A(.578,handW*.5));i.push(A(.578,-handW*.5));
+    o.push(A(.581,handW*.72));i.push(A(.581,-handW*.72));
     arms.push(fix([A(.178,uaA*.1),...o,...i.reverse()]));
-    const fw=handW*.2;
-    [[.56,.022,.042],[.19,.007,.047],[-.19,-.007,.044],[-.54,-.022,.035]].forEach(([v0,sp,l])=>{
-      const pts=[];for(let k=0;k<=4;k++){const t=k/4*l;pts.push(A(.572+t,handW*v0+t*H*sp/l*.6))}
-      fingers.push(fix(capsule(pts,fw*1.08,fw*.82)))});
-    const th=[A(.52,wristA*.7),A(.534,handW*.88),A(.549,handW*1.12),A(.562,handW*1.24)];
-    fingers.push(fix(capsule(th,handW*.27,handW*.2)));
+    /* simple mitten outline for the dashed start shape, so it does not cut across the fingers */
+    mitt.push(fix([A(.178,uaA*.1),...o.slice(0,-1),A(.6,handW*.85),A(.616,handW*.2),A(.612,-handW*.45),A(.598,-handW*.8),...i.slice(1)]));
+    /* fingers: slim, tapering, slightly apart; middle finger longest, little finger shortest */
+    const fw=handW*.19;
+    [[.62,.016,.04,.92],[.21,.005,.046,1],[-.21,-.005,.043,.96],[-.6,-.016,.034,.84]].forEach(([v0,sp,l,wk])=>{
+      const pts=[];for(let k=0;k<=6;k++){const t=k/6*l;pts.push(A(.568+t,handW*v0+t*H*sp/l*.6))}
+      fingers.push(fix(capsule(pts,fw*1.05*wk,fw*.75*wk)))});
+    /* thumb: starts at the wrist, reaches about to the middle of the index finger's first segment */
+    const th=[A(.522,wristA*.7),A(.537,handW*.95),A(.552,handW*1.24),A(.566,handW*1.46),A(.58,handW*1.6)];
+    fingers.push(fix(capsule(th,handW*.25,handW*.15)));
   }
-  return{trunk,arms,fingers};
+  return{trunk,arms,fingers,mitt};
 }
 /* muscles of the front view as closed shapes in cm, with the direction of their fibres.
    fib: number = angle in degrees from the horizontal (mirrored for the left side), [x,f] = fan towards that point, 'a' = along the arm */
@@ -709,9 +716,9 @@ function avAnat(G){
   add([[lx-k*.32,.735],[lx+k*.3,.734],[lx+k*.34,.75],[lx,.758],[lx-k*.34,.75]],0,{soft:1});
   add([[lx+ca*.05,.765],[lx+ca*1.0,.775],[lx+an*1.3,.95],[lx-an*1.3,.95],[lx-ca*1.0,.775]],88);
   /* arms, in the arm's own frame [f, v], v outward */
-  arm([[.185,-u*.3],[.188,u*.45],[.205,u*1.0],[.235,u*1.08],[.27,u*.9],[.3,u*.35],[.292,-u*.15],[.255,-u*.55],[.215,-u*.65]],[J+u*.25,.29],{fan:1});
+  arm([[.185,-u*.3],[.188,u*.45],[.205,u*1.0],[.228,u*1.0],[.25,u*.6],[.262,u*.15],[.255,-u*.3],[.235,-u*.7],[.21,-u*.7]],[J+u*.2,.262],{fan:1});
   if(W)add([[c*.12,.235],[c*.45,.222],[c*.8,.245],[c*.82,.285],[c*.5,.305],[c*.18,.29]],[c*.45,.27],{soft:1});
-  arm([[.272,-u*.9],[.27,u*.15],[.31,u*.42],[.36,u*.3],[.388,0],[.385,-u*.4],[.345,-u*.95],[.305,-u*1.0]],'a');
+  arm([[.255,-u*.9],[.262,u*.15],[.31,u*.42],[.36,u*.3],[.388,0],[.385,-u*.4],[.345,-u*.95],[.305,-u*1.0]],'a');
   arm([[.3,u*.55],[.33,u*.9],[.37,e*1.0],[.385,e*.6],[.355,u*.48]],'a');
   arm([[.385,e*.35],[.392,e*.95],[.425,fa*1.08],[.465,fa*.85],[.505,wr*.7],[.475,fa*.35],[.43,fa*.2]],'a');
   arm([[.402,-e*.88],[.41,e*.1],[.44,fa*.15],[.48,fa*.12],[.508,wr*.2],[.508,-wr*.95],[.46,-fa*.82],[.43,-fa*.98]],'a');
@@ -804,7 +811,7 @@ function avPath(G,av=AV,mode='front'){
   const sp=pts=>smooth(pts.map(P),true,.45),f1=v=>v.toFixed(1);
   const hp=(pts,kx)=>smooth(pts.map(([a,b])=>[hx+a*kx,hy+b*ry]),true,.5);
   const hairC='fill:color-mix(in srgb,var(--w) 45%,var(--bg));stroke:none';
-  let head,face,body,arm='',sil;
+  let head,face,body,arm='',sil,bodyNF,hands;
   const ell=(cx,cy,a,b)=>`M${f1(cx-a)} ${f1(cy)}a${f1(a)} ${f1(b)} 0 1 0 ${f1(2*a)} 0a${f1(a)} ${f1(b)} 0 1 0 ${f1(-2*a)} 0Z`;
   if(sd){
     const hair=G.W?`<path d="${hp([[-.15,-1.12],[.55,-1.02],[.95,-.62],[.8,-.4],[.3,-.55],[-.2,-.2],[-.55,.5],[-.95,.75],[-1.2,.35],[-1.12,-.5],[-.75,-.95]],rz)}" style="${hairC}"/>`:'';
@@ -819,10 +826,11 @@ function avPath(G,av=AV,mode='front'){
     face=[-1,1].map(k=>`<ellipse cx="${f1(hx+k*rx*.37)}" cy="${f1(hy+ry*.03)}" rx="${f1(rx*.13)}" ry="${f1(ry*.05)}" style="fill:var(--w);stroke:none"/><path d="M${f1(hx+k*rx*.2)} ${f1(hy-ry*.12)}q${f1(k*rx*.18)} ${f1(-ry*.06)} ${f1(k*rx*.36)} 0" fill="none"/>`).join('')
       +`<path d="M${f1(hx)} ${f1(hy+ry*.12)}q${f1(-rx*.1)} ${f1(ry*.24)} ${f1(rx*.06)} ${f1(ry*.26)}M${f1(hx-rx*.24)} ${f1(hy+ry*.57)}q${f1(rx*.24)} ${f1(ry*.07)} ${f1(rx*.48)} 0" fill="none"/>`;
     const fp=frontParts(G);sil=[fp.trunk,...fp.arms,...fp.fingers].map(sp);body=sil.join('');
+    hands=sp(fp.fingers[0]);bodyNF=[fp.trunk,...fp.mitt].map(sp).join('');
     sil.push(hp([...HEADF,...HEADF.slice(1,-1).reverse().map(([a,b])=>[-a,b])],rx),...[-1,1].map(k=>ell(hx+k*rx*.97,hy+ry*.06,rx*.17,ry*.21)));
     if(G.W)sil.unshift(hair.match(/ d="([^"]+)"/)[1]);
   }
-  return{body,arm,head,face,s,P,sil};
+  return{body,arm,head,face,s,P,sil,bodyNF:bodyNF||body};
 }
 /* fine lines for collar bones, chest, shoulders, navel, groin, knees, fingers and toes */
 function avDetail(G,P,mode='front'){
@@ -999,13 +1007,16 @@ function avGrooves(G){
   g([[lx+ca*.12,.772],[lx+ca*.06,.83],[lx+an*.1,.9]],.85);
   g([[lx-ca*.4,.768],[lx-ca*.5,.81],[lx-ca*.55,.85],[lx-an*.75,.9]],.85);
   /* arm, in its own frame */
-  ga([[.26,-u*.7],[.28,-u*.2],[.292,u*.3],[.3,u*.75]],.75);
-  ga([[.3,u*.05],[.33,u*.32],[.37,u*.22],[.392,e*.1]],.6);
-  ga([[.29,-u*.4],[.33,-u*.62],[.37,-u*.5],[.395,-e*.4]],.5);
-  ga([[.395,-e*.6],[.403,0],[.398,e*.7]],.55);
+  ga([[.232,-u*.75],[.25,-u*.3],[.262,u*.15],[.252,u*.55],[.236,u*.85]],.6);
+  ga([[.275,u*.1],[.32,u*.3],[.37,u*.2]],.45);
+  ga([[.28,-u*.45],[.33,-u*.6],[.37,-u*.45]],.35);
+  ga([[.39,-e*.35],[.4,0]],.35);
   ga([[.405,e*.3],[.44,fa*.25],[.48,fa*.15],[.51,wr*.2]],.55);
   ga([[.425,-fa*.55],[.47,-fa*.45],[.505,-wr*.4]],.4);
-  ga([[.515,-wr*.9],[.518,0],[.515,wr*.9]],.45);
+  /* hand: tendons between the fingers, ball of the thumb */
+  for(const v of[.4,0,-.4])ga([[.548,hw*v*.8],[.566,hw*v]],.35);
+  ga([[.522,hw*.35],[.54,hw*.5],[.556,hw*.75]],.4);
+
   return o;
 }
 /* grooves of the side view (facing right): x is depth in cm, front positive. arm:1 cuts the arm in front of the body */
@@ -1027,9 +1038,8 @@ function avGroovesSide(G){
   g([[ca*.5-.8,.77],[an*.55,.9]],.65);
   g([[-an*.3,.88],[-an*.6,.935]],.55);
   /* arm */
-  g([[ac(.285)-aw(.285)*.9,.29],[ac(.29),.284],[ac(.295)+aw(.295)*.9,.3]],.75,1);
+  g([[ac(.24)-aw(.24)*.9,.245],[ac(.26),.262],[ac(.245)+aw(.245)*.9,.25]],.6,1);
   g([[ac(.31)-aw(.31)*.05,.31],[ac(.35)-aw(.35)*.1,.35],[ac(.385),.385]],.6,1);
-  g([[ac(.4)-aw(.4)*.8,.402],[ac(.405),.398],[ac(.41)+aw(.41)*.8,.405]],.55,1);
   g([[ac(.43)+aw(.43)*.2,.43],[ac(.47)+aw(.47)*.1,.47],[ac(.5),.5]],.5,1);
   return o;
 }
@@ -1065,7 +1075,7 @@ function renderAvatar(){
   const st={armR:avStat('oaR',T,n),armL:avStat('oaL',T,n),legR:avStat('olR',T,n),legL:avStat('olL',T,n),torso:avStat(firstLast('bauch')[0]!=null?'bauch':'taille',T,n)};
   const clip=`<path d="${B.body}"/>${sd?`<path d="${B.arm}"/>`:''}${B.head.replace(/ style="[^"]*"/g,'')}`;
   let s=AVDEF+`<defs><clipPath id="avclip">${clip}</clipPath></defs>`;
-  if(n>1)s+=`<g fill="#fff" fill-opacity=".04" stroke="#fff" stroke-opacity=".35" stroke-width=".8" stroke-dasharray="2.5 2.5"><path d="${A.body}"/>${A.arm?`<path d="${A.arm}"/>`:''}${A.head.replace(/ style="[^"]*"/g,'')}</g>`;
+  if(n>1)s+=`<g fill="#fff" fill-opacity=".04" stroke="#fff" stroke-opacity=".35" stroke-width=".8" stroke-dasharray="2.5 2.5"><path d="${A.bodyNF}"/>${A.arm?`<path d="${A.arm}"/>`:''}${A.head.replace(/ style="[^"]*"/g,'')}</g>`;
   s+=`<g filter="url(#avglow)" fill="#58c4dc" opacity=".28">${clip}</g>`;
   const glass=d=>`<path d="${d}" fill="url(#avg)"/><g clip-path="url(#avclip)"><path d="${d}" fill="none" stroke="#effcff" stroke-opacity=".6" stroke-width="10" filter="url(#avrim)"/><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.4" transform="translate(2.6 0)" filter="url(#avhi)"/></g><path d="${d}" fill="none" stroke="#f2fdff" stroke-opacity=".7" stroke-width=".6" stroke-linejoin="round"/>`;
   s+=`<image href="${avImage(G,B,sd)}" x="0" y="6" width="300" height="356"/>`;
@@ -1207,8 +1217,8 @@ function bodySDF(G,RH,RB){
     const knee=ellP([s*G.lx,Y(LM.knee-.004),G.kneeA*.55],[G.kneeA*.5,G.kneeA*.6,G.kneeA*.42]);
     const delt=ellP([s*(G.J-G.uaA*.02),Y(.226),-.3],[G.uaA*.98,G.uaA*1.35,G.uaA*1.05]);
     const arm=axisTube([
-      {p:[s*(G.J-G.uaA*.1),Y(.205),-.3],a:G.uaA,b:G.uaA},{p:[s*(G.J+(G.ex-G.J)*.2),Y(LM.arm),-.6],a:G.uaA,b:G.uaA*.95},{p:[s*(G.J+(G.ex-G.J)*.65),Y(.34),-1],a:G.uaA*.9,b:G.uaA*.9},
-      {p:[s*G.ex,Y(LM.elbow),-1.4],a:G.elbowA,b:G.elbowA},{p:[s*G.fx,Y(.445),-.8],a:G.faA,b:G.faA*.95},{p:[s*G.wx,Y(LM.wrist),-.2],a:G.wristA*.72,b:G.wristA},
+      {p:[s*(G.J-G.uaA*.1),Y(.205),-.3],a:G.uaA,b:G.uaA},{p:[s*(G.J+(G.ex-G.J)*.2),Y(.262),-.6],a:G.uaA,b:G.uaA*.95},{p:[s*(G.J+(G.ex-G.J)*.65),Y(.32),-1],a:G.uaA*.9,b:G.uaA*.9},
+      {p:[s*G.ex,Y(.375),-1.4],a:G.elbowA,b:G.elbowA},{p:[s*G.fx,Y(.432),-.8],a:G.faA,b:G.faA*.95},{p:[s*G.wx,Y(LM.wrist),-.2],a:G.wristA*.72,b:G.wristA},
       {p:[s*G.wx,Y(.545),.1],a:G.wristA*.6,b:G.handW*.88},{p:[s*G.wx,Y(.578),.3],a:G.wristA*.52,b:G.handW*.9},{p:[s*G.wx,Y(.604),.4],a:G.wristA*.4,b:G.handW*.55},{p:[s*G.wx,Y(.613),.4],a:G.wristA*.15,b:G.handW*.2}],1);
     const thumb=tubeP([{p:[s*(G.wx-G.wristA*.3),Y(.528),G.handW*.4],a:G.wristA*.34,b:G.wristA*.34},{p:[s*(G.wx-G.wristA*.5),Y(.558),G.handW*.88],a:G.wristA*.27,b:G.wristA*.27},{p:[s*(G.wx-G.wristA*.42),Y(.578),G.handW*.98],a:G.wristA*.2,b:G.wristA*.2}]);
     return{leg,foot,knee,delt,arm,thumb};
@@ -1228,8 +1238,8 @@ function bodySDF(G,RH,RB){
     bk(s*c*.62,.31,[c*.42,H*.065,3],1.1,s*-.3);
     bk(s*hp*.45,.535,[hp*.48,H*.048,5.5],.85,0,2.2);
     /* arms: biceps, triceps, forearm */
-    M(s*ar(.33),Y(.33),-.9+u*.55,[u*.55,H*.048,u*.52]);M(s*ar(.32),Y(.32),-.9-u*.5,[u*.55,H*.052,u*.52]);
-    M(s*(G.ex+(G.fx-G.ex)*.45),Y(.428),-.5,[fa*.8,H*.04,fa*.75]);
+    M(s*ar(.33),Y(.315),-.9+u*.55,[u*.55,H*.044,u*.52]);M(s*ar(.32),Y(.305),-.9-u*.5,[u*.55,H*.052,u*.52]);
+    M(s*(G.ex+(G.fx-G.ex)*.45),Y(.415),-.5,[fa*.8,H*.04,fa*.75]);
     /* thigh: outer, front and inner teardrop, inner thigh */
     M(s*(lx-t*.55),Y(.6),-tb*.1,[t*.42,H*.045,tb*.6],s*-.15);
     M(s*lx,Y(.66),-tb*.45,[t*.6,H*.07,tb*.55]);
