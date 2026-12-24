@@ -1,6 +1,6 @@
 /* Offline-Speicher für Meine Tagesringe.
    Bei jeder Änderung an den Dateien VERSION hochzählen, dann holt sich die App die neue Fassung. */
-const VERSION = 'tagesringe-2026-12-24-4';
+const VERSION = 'tagesringe-2026-12-24-5';
 const FILES = [
   './', './index.html', './manifest.webmanifest',
   './fonts/lexend.css', './fonts/lexend-latin.woff2', './fonts/lexend-latin-ext.woff2',
