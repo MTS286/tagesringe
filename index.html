@@ -238,6 +238,7 @@ th{color:var(--mute);font-weight:400}
       <div class="av-cards" id="av-cards"></div>
     </div>
     <p class="note" id="v3d-note" style="text-align:center;margin-top:0"></p>
+    <p class="note hide" id="v3d-credit" style="text-align:center;margin-top:0;font-size:11px;opacity:.6">Körpermodell: <a href="https://github.com/naver/anny" target="_blank" rel="noopener" style="color:inherit">Anny</a> von NAVER LABS (Apache 2.0), Grundlage MakeHuman (CC0)</p>
     <div class="av-key hide" id="av-key"><span><i style="background:none;border:1px dashed rgb(255 255 255/.6)"></i>Start</span></div>
     <div class="av-ctl hide" id="av-ctl">
       <label><span class="av-h">Vorher / Nachher <b id="av-t-l"></b></span><input type="range" id="av-t" min="0" max="1" step="0.01" value="1"><span class="av-ends"><span id="av-t-a"></span><span id="av-t-b"></span></span></label>
@@ -582,10 +583,10 @@ function derive(D){
   const I=idealD(H,W,D.hand);G.ideal=I;
   const iB=(C,kk)=>E(C,kk)/kk,iy=mono([.262,LM.chest,LM.waist,LM.belly,LM.hip,LM.crotch],[iB(I.brust,k[0])*.95,iB(I.brust,k[0]),iB(I.taille,k[1]),iB(I.bauch,k[2]),iB(I.huefte,k[3]),iB(I.huefte,k[3])*.92]);
   G.wf=mono([.262,LM.chest,.35,LM.waist,LM.belly,LM.hip,LM.crotch],[.5,.6,.68,.78,.82,.35,.4]);
-  G.zy=W?mono([.25,LM.chest,.35],[0,G.chestB*.14,0]):()=>0;
+  G.zy=W?mono([.2,.255,.32],[0,G.chestB*.12,0]):()=>0;
   /* front and back of the trunk: hollow lower back, rounded seat, slight chest curve. Shared by side view and 3D */
   /* back: rounded upper back (thoracic curve), hollow lower back (lumbar curve), then the seat: the spine's S */
-  G.bk=mono([.262,.29,.33,.37,.41,.45,.475,.495,.51,.525,.545,LM.crotch],[1.06,1.03,.96,.9,.87,.88,.93,.99,1.0,.95,.88,.84]);
+  G.bk=mono([.262,.29,.33,.37,.41,.45,.475,.495,.51,.525,.545,LM.crotch],W?[.9,.86,.8,.76,.76,.8,.86,.9,.89,.86,.84,.83]:[1.06,1.03,.96,.9,.87,.88,.93,.99,1.0,.95,.88,.84]);
   G.fk=W?mono([.262,.3,.345,LM.waist,LM.crotch],[1.02,1.12,1,1,.94]):mono([.23,.25,.27,.295,.33,.37,LM.waist,.43,LM.belly,.48,.51,LM.crotch],[.96,1.0,1.02,.95,.93,.94,.95,.92,.88,.87,.9,.94]);
   G.prof=(fk,zy)=>{const fr=f=>{const d=iy(f),ex=(G.dy(f)-d)*(fk(f)+G.bk(f));return[zy(f)+d*fk(f)+ex*G.wf(f),zy(f)-d*G.bk(f)-ex*(1-G.wf(f))]};
     return{cz:f=>{const[a,b]=fr(f);return(a+b)/2},bz:f=>{const[a,b]=fr(f);return(a-b)/2}}};
@@ -594,7 +595,7 @@ function derive(D){
   G.nf=G.neckR*.92+.8;G.nb=-G.neckR*.95+.4;
   /* hanging arm seen from the side: centre line and half depth */
   G.ac=mono([.2,.27,LM.elbow,LM.wrist,.6],[.4,-.2,-1.2,-.2,.5]);
-  G.aw=mono([.2,.235,LM.arm,.34,LM.elbow,.445,LM.wrist,.565,.61],[G.uaA*.9,G.uaA*1.02,G.uaA*.98,G.uaA*.9,G.elbowA*.95,G.faA*1.06,G.wristA*1.05,G.handW*1.02,G.handW*1.0]);
+  G.aw=mono([.2,.235,LM.arm,.34,LM.elbow,.445,LM.wrist,.565,.61],[G.uaA*.9,G.uaA*1.02,G.uaA*.98,G.uaA*.9,G.elbowA*.95,G.faA*1.06,G.wristA*1.05,G.handW*1.02,Math.max(G.handW,G.wristA*1.3)]);
   G.toe=H*.118;G.heel=-H*.036;
   const side=Math.max(hipOut,G.bellyA,G.waistA);
   G.wx=side+1.4+Math.max(G.wristA,G.handW*.9);
@@ -604,6 +605,14 @@ function derive(D){
   /* arms hang close beside the body as in the reference figure, palms turned to the thighs; just enough angle that the hands clear the hips */
   let a=.08;for(;a<.5;a+=.005){const xw=G.J+H*.185*Math.sin(a)+H*.12*Math.sin(a+.09);if(xw-G.wristA*.7>side+.8)break}
   G.armA=a;
+  /* then widen the angle until the inner edge of the arm keeps a visible gap to the trunk at every height
+     (waist, belly and hips grow with the measurements, so a fixed angle would let them touch) */
+  {const TY=[],TX=[];for(let f=.24;f<=LM.crotch+.02;f+=.01){TY.push(y(f));TX.push(G.wy(Math.min(f,LM.crotch)))}
+   const tw=yy=>{for(let i=1;i<TY.length;i++)if(TY[i]>=yy){const t=(yy-TY[i-1])/(TY[i]-TY[i-1]);return TX[i-1]+(TX[i]-TX[i-1])*t}return 0};
+   const inner=f=>f<LM.elbow?G.uaA*.95:f<LM.wrist?G.faA*.95:G.wristA*1.05;
+   for(;G.armA<.6;G.armA+=.005){const A=armFrame(G,1);let ok=true;
+     for(let f=.34;f<=.6;f+=.01){const[x,yy]=A(f,-inner(f));if(yy>y(.3)&&x-tw(yy)<1.2){ok=false;break}}
+     if(ok)break}}
   /* arm: shoulder at 18.5 %, elbow at 37 %, wrist at 49 % of height; the hand is 40 % longer than the old table */
   G.ya=f=>H*(f<=.2?PM(f):f<=LM.elbow?.185+(f-.2)*(.365-.185)/(LM.elbow-.2):f<=LM.wrist?.365+(f-LM.elbow)*(.475-.365)/(LM.wrist-LM.elbow):.475+(f-LM.wrist)*1.25);
   /* the 3D figure keeps the arms hanging, palms inward */
@@ -615,7 +624,7 @@ function derive(D){
   /* fat: how far waist and belly lie above the ideal body (0 = ideal or leaner, 1 = about 30 % more) */
   const xs=(D.taille/I.taille+D.bauch/I.bauch)/2;G.fat=Math.min(1,Math.max(0,(xs-1)/.3));
   G.fade=(f,ax)=>1-G.fat*(f>.29&&f<.57&&ax<G.waistA*1.05?.92:f>.5&&f<.75?.7:.5);
-  G.def=(W?.75:1)*(1-.45*G.fat);
+  G.def=(W?.9:1)*(1-.45*G.fat);
   return G;
 }
 function bez(p0,p1,p2,p3,n){const o=[];for(let i=1;i<=n;i++){const t=i/n,u=1-t;o.push([u*u*u*p0[0]+3*u*u*t*p1[0]+3*u*t*t*p2[0]+t*t*t*p3[0],u*u*u*p0[1]+3*u*u*t*p1[1]+3*u*t*t*p2[1]+t*t*t*p3[1]])}return o}
@@ -680,7 +689,7 @@ function capsule(pts,w0,w1){
 }
 const area=pts=>pts.reduce((s,p,i)=>{const q=pts[(i+1)%pts.length];return s+p[0]*q[1]-q[0]*p[1]},0);
 function frontParts(G){
-  const {y,neckR,sh,J,uaA,elbowA,faA,wristA,chestA,lx,thighA,kneeA,calfA,ankleA,footW,wy,H}=G,handW=G.handW*1.0;
+  const {y,neckR,sh,J,uaA,elbowA,faA,wristA,chestA,lx,thighA,kneeA,calfA,ankleA,footW,wy,H}=G,handW=Math.max(G.handW,G.wristA*1.3);
   const n0=[neckR*1.3,y(.122)];
   const R=[[neckR*1.02,y(.095)],[neckR*1.14,y(.108)],n0,
     ...bez(n0,[neckR+(sh-neckR)*.3,y(.142)],[sh-uaA*.62,y(.158)],[sh*.99,y(.2)],7),[J+uaA*.05,y(.222)],[chestA*1.0,y(.245)]];
@@ -717,7 +726,7 @@ function frontParts(G){
 /* muscles of the front view as closed shapes in cm, with the direction of their fibres.
    fib: number = angle in degrees from the horizontal (mirrored for the left side), [x,f] = fan towards that point, 'a' = along the arm */
 function avAnat(G){
-  const hw=G.handW*1.0,{y,neckR:nr,sh,J,uaA:u,elbowA:e,faA:fa,wristA:wr,handW:hw0,chestA:c,waistA:w,hipA:h,lx,thighA:t,kneeA:k,calfA:ca,ankleA:an,W,wy}=G;
+  const hw=Math.max(G.handW,G.wristA*1.3),{y,neckR:nr,sh,J,uaA:u,elbowA:e,faA:fa,wristA:wr,handW:hw0,chestA:c,waistA:w,hipA:h,lx,thighA:t,kneeA:k,calfA:ca,ankleA:an,W,wy}=G;
   const M=[],q=a=>a.map(([x,f])=>[x,y(f)]);
   const add=(pts,fib,o={})=>{for(const s of[1,-1])M.push({pts:q(pts).map(([x,v])=>[s*x,v]),fib:Array.isArray(fib)?[s*fib[0],y(fib[1])]:fib,s,...o})};
   const arm=(pts,fib,o={})=>{for(const s of[1,-1]){const A=armFrame(G,s);M.push({pts:pts.map(([f,v])=>A(f,v)),fib,s,arm:A,f0:pts.reduce((a,p)=>a+p[0],0)/pts.length,...o})}};
@@ -1006,7 +1015,7 @@ const AVDEF=`<defs><linearGradient id="avg" x1="0" y1="0" x2="0" y2="1"><stop of
 <filter id="avglow" x="-30%" y="-10%" width="160%" height="120%"><feGaussianBlur stdDeviation="9"/></filter><filter id="avhi"><feGaussianBlur stdDeviation="1"/></filter><filter id="avrim" x="-10%" y="-5%" width="120%" height="110%"><feGaussianBlur stdDeviation="2.6"/></filter></defs>`;
 /* grooves between the muscles of the front view: open lines in cm [x,f] with a width in svg units. Mirrored unless m:0 */
 function avGrooves(G){
-  const hw=G.handW*1.0,{y,neckR:nr,sh,J,uaA:u,elbowA:e,faA:fa,wristA:wr,handW:hw0,chestA:c,waistA:w,hipA:h,lx,thighA:t,kneeA:k,calfA:ca,ankleA:an,W,wy}=G;
+  const hw=Math.max(G.handW,G.wristA*1.3),{y,neckR:nr,sh,J,uaA:u,elbowA:e,faA:fa,wristA:wr,handW:hw0,chestA:c,waistA:w,hipA:h,lx,thighA:t,kneeA:k,calfA:ca,ankleA:an,W,wy}=G;
   const ro=mono([.3,.34,.38,.42,.47,.51,.548],[c*.46,w*.52,w*.53,w*.5,w*.42,w*.26,w*.07]),o=[];
   const g=(pts,wd=.7,m=1)=>{const fm=pts.reduce((a,p)=>a+p[1],0)/pts.length,xm=pts.reduce((a,p)=>a+Math.abs(p[0]),0)/pts.length;wd*=G.fade(fm,xm);for(const s of m?[1,-1]:[1])o.push({pts:pts.map(([x,f])=>[s*x,y(f)]),w:wd})};
   const ga=(pts,wd=.7)=>{wd*=G.fade(.35,99);for(const s of[1,-1]){const A=armFrame(G,s);o.push({pts:pts.map(([f,v])=>A(f,v)),w:wd})}};
@@ -1028,7 +1037,7 @@ function avGrooves(G){
   g([[c*.44,.298],[ro(.34),.34],[ro(.38),.38],[ro(.42),.42],[ro(.47),.47],[ro(.51),.51],[w*.08,.55]],W?.6:1.0);
   if(!W){g([[w*.02,.338],[ro(.338)*.5,.333],[ro(.338)*.98,.338]],.75);g([[w*.02,.379],[ro(.379)*.5,.376],[ro(.379)*.98,.381]],.8);g([[w*.02,.424],[ro(.424)*.5,.421],[ro(.424)*.97,.427]],.65)}
   /* women: soft fold under the breast, faint abs as in the reference figure */
-  if(W){g([[c*.08,.272],[c*.3,.292],[c*.55,.29],[c*.78,.268]],1.1);g([[w*.02,.345],[ro(.345)*.5,.341],[ro(.345)*.9,.345]],.45);g([[w*.02,.385],[ro(.385)*.5,.382],[ro(.385)*.9,.386]],.45)}
+  if(W){g([[c*.08,.262],[c*.3,.282],[c*.55,.28],[c*.78,.258]],1.1);g([[w*.02,.345],[ro(.345)*.5,.341],[ro(.345)*.9,.345]],.45);g([[w*.02,.385],[ro(.385)*.5,.382],[ro(.385)*.9,.386]],.45)}
   g([[c*.4,.3],[c*.62,.312],[c*.84,.322]],.55);
   g([[h*.86,.455],[h*.68,.49],[w*.4,.525],[w*.12,.552]],.65);
   /* thigh: sartorius, front muscle against the outer one, inner teardrop, knee cap */
@@ -1261,7 +1270,7 @@ function bodySDF(G,RH,RB){
   for(let f=.262;f<.55;f+=.016)R.push({f,a:G.wy(f),b:bz(f),z:cz(f),p:2.35-Math.min((f-.262)/.24,1)*.35});
   R.push({f:.552,a:G.wy(.552)*.92,b:bz(.552)*.93,z:cz(.552)},{f:.575,a:G.wy(.56)*.62,b:bz(.56)*.6,z:cz(.56)*.7});
   const trunk=trunkP(G,R);
-  const bust=G.W?[-1,1].map(s=>ellP([s*G.chestA*.4,Y(.305),cz(.3)+bz(.3)-G.chestB*.36],[G.chestA*.36,G.chestA*.32,G.chestB*.56])):[];
+  const bust=G.W?[-1,1].map(s=>ellP([s*G.chestA*.4,Y(.262),cz(.262)+bz(.262)-G.chestB*.36],[G.chestA*.36,G.chestA*.32,G.chestB*.56])):[];
   const rx=H*(G.W?.043:.045),ry=H*(G.W?.059:.062),rz=H*(G.W?.052:.054),cy=Y(.062),hz=2.2;
   const head=[axisTube([{p:[0,cy-ry*.97,hz+rz*.2],a:rx*.22,b:rz*.2},{p:[0,cy-ry*.85,hz+rz*.17],a:rx*.45,b:rz*.48},{p:[0,cy-ry*.55,hz+rz*.07],a:rx*.8,b:rz*.86},{p:[0,cy-ry*.2,hz+rz*.02],a:rx*.96,b:rz*.96},{p:[0,cy+ry*.1,hz],a:rx,b:rz},{p:[0,cy+ry*.5,hz-rz*.04],a:rx*.88,b:rz*.9},{p:[0,cy+ry*.82,hz-rz*.08],a:rx*.55,b:rz*.6},{p:[0,cy+ry*.99,hz-rz*.1],a:rx*.12,b:rz*.12}],1),
     ellP([0,cy-ry*.14,hz+rz*.9],[rx*.13,ry*.2,rz*.18]),
@@ -1406,9 +1415,73 @@ function reliefHB(G,img){
 /* the figure with hanging arms, as the 3D body has them */
 function hangG(G){const G2=Object.assign({},G,G.hang);let a=-.09;for(;a<.4;a+=.004)if(G2.J+G.H*.185*Math.sin(a)+G.H*.12*Math.sin(a+.09)>=G.hang.wx)break;G2.armA=a;return G2}
 function reliefH(G){const G2=hangG(G),B2=avPath(G2,{top:6,h:356,cx:150});return avRelief(avLayers(G2,B2,false),{k:1.6,def:G2.def,groove:.85,gain:1,top:6,bot:362,height:1})}
-function bodyGroup(TH,G,mat,h,key){
+/* 3D body from the Anny model (NAVER LABS, Apache 2.0): two posed base meshes plus shape variants, fitted to the measures */
+let ANNY=null,annyP=null;
+function loadAnny(){
+  if(ANNY)return Promise.resolve(ANNY);
+  if(!annyP)annyP=fetch('anny-body.bin').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(buf=>{
+    const n=new DataView(buf).getUint32(0,true),J=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n))),o=4+n;
+    const arr=(T,[off,len])=>new T(buf,o+off,len);
+    ANNY={faces:arr(Uint16Array,J.faces),sex:{}};
+    for(const k in J.sex){const s=J.sex[k],sh={};for(const nm in s.shapes){const x=s.shapes[nm];sh[nm]={idx:arr(Uint16Array,x.idx),d:arr(Int8Array,x.d),sc:x.sc,dm:x.dm}}
+      ANNY.sex[k]={base:arr(Int16Array,s.base),meas:s.meas,shapes:sh}}
+    return ANNY}).catch(e=>{annyP=null;throw e});
+  return annyP;
+}
+const ANNY_P=[['waist','measure-waist-circ-incr',.3],['belly','stomach-pregnant-incr',6,.55],['hips','measure-hips-circ-incr',.3],['seat','buttocks-volume-incr',.6],
+  ['bust','measure-bust-circ-incr',.3],['shoulder','measure-shoulder-dist-incr',.6],['thigh','measure-thigh-circ-incr',.3],['calf','measure-calf-circ-incr',.3],
+  ['neck','measure-neck-circ-incr',.3],['arm','measure-upperarm-circ-incr',.3],['weight','weight',.05]];
+/* least squares on the circumferences (relative to height), each variant used with its + or - side */
+function annyFit(S,D){
+  const H=S.meas.H,sc=H/(D.H/100),t={hals:D.hals,brust:D.brust,taille:D.taille,bauch:D.bauch,huefte:D.huefte,ol:(D.olL+D.olR)/2,wade:D.wade,oa:(D.oaL+D.oaR)/2};
+  const keys=Object.keys(t),r0={};keys.forEach(k=>r0[k]=t[k]/100*sc-S.meas[k]);
+  const c=ANNY_P.map(()=>0),eff=(i,v)=>{const s=S.shapes[ANNY_P[i][1]+(v>=0?'+':'-')];return s?s.dm:{}};
+  const res=()=>{const r={...r0};c.forEach((v,i)=>{const e=eff(i,v);keys.forEach(k=>r[k]-=Math.abs(v)*(e[k]||0))});return r};
+  for(let it=0;it<60;it++)for(let i=0;i<c.length;i++){
+    const lam=ANNY_P[i][2]*1e-3;let best=c[i],bc=Infinity;
+    const r=res();keys.forEach(k=>r[k]+=Math.abs(c[i])*(eff(i,c[i])[k]||0));
+    for(const sg of[1,-1]){const e=eff(i,sg);let a=0,b=lam;keys.forEach(k=>{const d=e[k]||0;a+=d*r[k];b+=d*d});let v=Math.max(0,Math.min(sg>0?(ANNY_P[i][3]||1.6):1,a/b));
+      const cost=keys.reduce((s,k)=>s+(r[k]-v*(e[k]||0))**2,0)+lam*v*v;if(cost<bc){bc=cost;best=sg*v}}
+    c[i]=best}
+  return c;
+}
+function annyGeometry(TH,D){
+  const S=ANNY.sex[D.W?'w':'m'],c=annyFit(S,D),N=S.base.length/3,P=new Float32Array(N*3);
+  for(let i=0;i<N*3;i++)P[i]=S.base[i]*1e-4;
+  c.forEach((v,i)=>{if(Math.abs(v)<1e-3)return;const s=S.shapes[ANNY_P[i][1]+(v>=0?'+':'-')];if(!s)return;const a=Math.abs(v)*s.sc;
+    for(let j=0;j<s.idx.length;j++){const q=s.idx[j]*3,o=j*3;P[q]+=a*s.d[o];P[q+1]+=a*s.d[o+1];P[q+2]+=a*s.d[o+2]}});
+  const k=D.H/S.meas.H,pos=new Float32Array(N*3);
+  for(let i=0;i<N;i++){pos[i*3]=P[i*3]*k;pos[i*3+1]=P[i*3+2]*k;pos[i*3+2]=-P[i*3+1]*k}
+  let zc=0,n=0;for(let i=0;i<N;i++){const y=pos[i*3+1];if(y>D.H*.45&&y<D.H*.7){zc+=pos[i*3+2];n++}}zc/=n;for(let i=0;i<N;i++)pos[i*3+2]-=zc;
+  const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(pos,3));g.setIndex(new TH.BufferAttribute(ANNY.faces,1));g.computeVertexNormals();
+  g.userData.fit=c;return g;
+}
+/* fit the 2D relief onto the Anny body: row by row, each body part of the 2D drawing is stretched onto the matching part of the 3D silhouette */
+function annySil(geo,W,Hh,H,TW){
+  const c=document.createElement('canvas');c.width=W;c.height=Hh;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';
+  const p=geo.attributes.position.array,ix=geo.index.array,X=i=>(p[i*3]/TW+.5)*W,Y=i=>(1-p[i*3+1]/H)*Hh;
+  x.beginPath();for(let t=0;t<ix.length;t+=3){const a=ix[t];let b=ix[t+1],d=ix[t+2];if((X(b)-X(a))*(Y(d)-Y(a))-(Y(b)-Y(a))*(X(d)-X(a))<0){const q=b;b=d;d=q}x.moveTo(X(a),Y(a));x.lineTo(X(b),Y(b));x.lineTo(X(d),Y(d));x.closePath()}
+  x.fill('nonzero');x.lineWidth=.8;x.strokeStyle='#fff';x.stroke();return x.getImageData(0,0,W,Hh).data;
+}
+function runs(d,W,r,th){const o=[];let s=-1;for(let i=0;i<W;i++){const on=d[(r*W+i)*4+3]>th;if(on&&s<0)s=i;if(!on&&s>=0){if(i-s>1)o.push([s,i]);s=-1}}if(s>=0)o.push([s,W]);return o}
+function annyWarp(img,geo,H,TW,sil){
+  const W=img.width,Hh=img.height,src=document.createElement('canvas');src.width=W;src.height=Hh;const sx=src.getContext('2d',{willReadFrequently:true});
+  const k=W/300;sx.setTransform(k,0,0,k,0,-6*k);sx.fillStyle='#fff';sil.forEach(d=>sx.fill(new Path2D(d)));sx.setTransform(1,0,0,1,0,0);const sd=sx.getImageData(0,0,W,Hh).data;sx.clearRect(0,0,W,Hh);sx.drawImage(img,0,0);
+  const ad=annySil(geo,W,Hh,H,TW),out=document.createElement('canvas');out.width=W;out.height=Hh;const ox=out.getContext('2d');
+  const M=[];for(let r=0;r<Hh;r++){const A=runs(sd,W,r,100),B=runs(ad,W,r,100);M.push(A.length&&A.length===B.length?A.map((a,i)=>[a,B[i]]):null)}
+  if(window.DBG)console.error('rows '+M.filter(x=>x).length+' of '+Hh+' sil '+sil.length+' r500 '+JSON.stringify(runs(sd,W,500,100))+' '+JSON.stringify(runs(ad,W,500,100)));
+  for(let r=0;r<Hh;r++){let pr=M[r];for(let k=1;!pr&&k<40;k++)pr=M[r-k]||M[r+k];if(!pr)continue;
+    for(const[a,b]of pr)if(a[1]>a[0]&&b[1]>b[0])ox.drawImage(src,a[0],r,a[1]-a[0],1,b[0],r,b[1]-b[0],1)}
+  /* fade the relief towards the outline, the glass rim already draws it */
+  const mk=document.createElement('canvas');mk.width=W;mk.height=Hh;const mx=mk.getContext('2d');const id=mx.createImageData(W,Hh);id.data.set(ad);mx.putImageData(id,0,0);
+  const sm=document.createElement('canvas');sm.width=Math.ceil(W/10);sm.height=Math.ceil(Hh/10);const smx=sm.getContext('2d');smx.drawImage(mk,0,0,sm.width,sm.height);
+  if(!window.NOFADE){ox.globalCompositeOperation='destination-in';ox.imageSmoothingEnabled=true;ox.drawImage(sm,0,0,W,Hh);ox.drawImage(sm,0,0,W,Hh);ox.globalCompositeOperation='source-over';}
+  return out;
+}
+function bodyGroup(TH,G,mat,h,key,D){
   const grp=new TH.Group(),H=G.H,Y=f=>H-G.y(f);
   let geo=key&&SDFC[key];
+  if(!geo&&D&&ANNY){geo=!key&&T3.ageo||annyGeometry(TH,D);if(key){Object.keys(SDFC).forEach(k=>{SDFC[k].dispose();delete SDFC[k]});SDFC[key]=geo}}
   if(!geo){geo=sdfGeometry(TH,bodySDF(G,reliefH(G),reliefHB(G)),h);if(key){Object.keys(SDFC).forEach(k=>{SDFC[k].dispose();delete SDFC[k]});SDFC[key]=geo}}
     const m=new TH.Mesh(geo,mat);if(key)m.userData.keep=1;grp.add(m);
   return grp;
@@ -1417,6 +1490,7 @@ async function render3D(){
   const box=$('#av3d'),cv=$('#av3d canvas');
   try{await loadThree()}catch(e){$('#v3d-note').textContent='3D konnte nicht geladen werden. Prüf deine Internetverbindung.';setView('2d');return}
   const TH=window.THREE;
+  try{await loadAnny()}catch(e){}
   if(!T3){
     const r=new TH.WebGLRenderer({canvas:cv,antialias:true,alpha:true});r.setPixelRatio(Math.min(devicePixelRatio,2));
     const sc=new TH.Scene(),cam=new TH.PerspectiveCamera(26,1,1,2000);
@@ -1438,21 +1512,21 @@ async function render3D(){
   /* glass: see-through in the middle, glowing where the skin turns away from view */
   /* the 2D muscle strands are drawn into a texture and projected onto the front of the glass body */
   /* the 2D x-ray relief (grooves, muscle bellies, fibres) is rendered with hanging arms and projected onto the front of the glass body */
-  const TW=300*H/356;
+  const TW=300*H/356;$('#v3d-credit').classList.toggle('hide',!ANNY);T3.ageo=ANNY?annyGeometry(TH,dims(avT())):null;
   if(!T3.tex){T3.tex=new TH.CanvasTexture(document.createElement('canvas'))}
   const G2=hangG(gn);
   const B2=avPath(G2,{top:6,h:356,cx:150}),rel=avRelief(avLayers(G2,B2,false),{k:1024/356,def:G2.def,groove:.85,gain:1,top:6,bot:362});
-  const img=new Image();img.onload=()=>{T3.tex.image=img;T3.tex.needsUpdate=true;T3.draw()};
+  const img=new Image();img.onload=()=>{T3.tex.image=T3.ageo?annyWarp(img,T3.ageo,H,TW,B2.sil):img;T3.tex.needsUpdate=true;T3.draw()};
   img.src=rel;
   if(!T3.tex2){T3.tex2=new TH.CanvasTexture(document.createElement('canvas'))}
-  const img2=new Image();img2.onload=()=>{T3.tex2.image=img2;T3.tex2.needsUpdate=true;T3.draw()};img2.src=reliefHB(gn,1);
+  const img2=new Image();img2.onload=()=>{T3.tex2.image=T3.ageo?annyWarp(img2,T3.ageo,H,TW,B2.sil):img2;T3.tex2.needsUpdate=true;T3.draw()};img2.src=reliefHB(gn,1);
   /* glass: see-through in the middle, glowing where the skin turns away from view */
   const glass=new TH.ShaderMaterial({transparent:true,depthWrite:false,side:TH.DoubleSide,blending:TH.AdditiveBlending,uniforms:{map:{value:T3.tex},map2:{value:T3.tex2},box:{value:new TH.Vector2(TW,H)}},
     vertexShader:'varying vec3 vN;varying vec3 vV;varying vec3 vP;varying float vZ;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vP=position;vZ=normal.z;vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
-    fragmentShader:'uniform sampler2D map;uniform sampler2D map2;uniform vec2 box;varying vec3 vN;varying vec3 vV;varying vec3 vP;varying float vZ;void main(){vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;float f=pow(1.0-abs(dot(n,vV)),1.35);float up=max(n.y,0.0);vec3 L=normalize(vec3(.5,.8,.7));float l=max(dot(n,L),0.0);float sp=pow(max(dot(n,normalize(L+vV)),0.0),32.0);vec2 uv=vec2(vP.x/box.x+.5,vP.y/box.y);vec4 tx=texture2D(map,uv),tb=texture2D(map2,uv);float m=(tx.a*tx.r*smoothstep(.2,.7,vZ)+tb.a*tb.r*smoothstep(.2,.7,-vZ))*(gl_FrontFacing?1.0:0.0);float fr=gl_FrontFacing?1.0:.07;vec3 c=mix(vec3(.1,.3,.37),vec3(.9,1.0,1.0),f)+vec3(.35,.45,.48)*up*up+vec3(.7,.9,.95)*sp*.6+vec3(.8,.95,1.0)*m*.6;gl_FragColor=vec4(c,(.01+.45*f+.2*up*up+.2*sp)*fr+m*.45);}'});
-  const body=bodyGroup(TH,gn,glass,AVS.drag?2:1.1);
+    fragmentShader:'uniform float relief;uniform sampler2D map;uniform sampler2D map2;uniform vec2 box;varying vec3 vN;varying vec3 vV;varying vec3 vP;varying float vZ;void main(){vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;float f=pow(1.0-abs(dot(n,vV)),1.35);float up=max(n.y,0.0);vec3 L=normalize(vec3(.5,.8,.7));float l=max(dot(n,L),0.0);float sp=pow(max(dot(n,normalize(L+vV)),0.0),32.0);vec2 uv=vec2(vP.x/box.x+.5,vP.y/box.y);vec4 tx=texture2D(map,uv),tb=texture2D(map2,uv);float m=(tx.a*tx.r*smoothstep(.2,.7,vZ)+tb.a*tb.r*smoothstep(.2,.7,-vZ))*(gl_FrontFacing?relief:0.0);float fr=gl_FrontFacing?1.0:.07;vec3 c=mix(vec3(.1,.3,.37),vec3(.9,1.0,1.0),f)+vec3(.35,.45,.48)*up*up+vec3(.7,.9,.95)*sp*.6+vec3(.8,.95,1.0)*m*.6;gl_FragColor=vec4(c,(.01+.45*f+.2*up*up+.2*sp)*fr+m*.45);}'});
+  const dn=dims(avT());glass.uniforms.relief={value:1};const body=bodyGroup(TH,gn,glass,AVS.drag?2:1.1,null,dn);
   pivot.add(body);
-  if(mkeys().length>1){const ghost=bodyGroup(TH,gs,new TH.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.04,depthWrite:false}),1.5,JSON.stringify(dims('start')));ghost.renderOrder=2;pivot.add(ghost)}
+  if(mkeys().length>1){const ghost=bodyGroup(TH,gs,new TH.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.04,depthWrite:false}),1.5,JSON.stringify(dims('start')),dims('start'));ghost.renderOrder=2;pivot.add(ghost)}
   pivot.position.y=-H/2;
   cam.position.set(0,H*.02,H*2.55);cam.lookAt(0,0,0);
   T3.size();
