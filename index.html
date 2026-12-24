@@ -588,7 +588,11 @@ function derive(D){
   G.hang={ex:G.ex,fx:G.fx,wx:G.wx};
   {const A=armFrame(G,1);G.ex=A(LM.elbow,0)[0];G.fx=A(.445,0)[0];G.wx=A(LM.wrist,0)[0];G.hx=A(.6,0)[0]}
   /* how clearly the muscles show (0..1). Fixed for now, later driven by the measurements */
-  G.def=W?.75:1;
+  /* fat layer: waist against height (waist-to-height ratio) says how much padding lies over the muscles.
+     0 = lean (about 0.42), 1 = a lot (about 0.60). Belly grooves fade first, shoulders, arms and calves last */
+  const whtr=D.taille/H;G.fat=Math.min(1,Math.max(0,(whtr-(W?.44:.42))/.18));
+  G.fade=(f,ax)=>1-G.fat*(f>.29&&f<.57&&ax<G.waistA*1.05?.92:f>.5&&f<.75?.7:.5);
+  G.def=(W?.75:1)*(1-.45*G.fat);
   return G;
 }
 function bez(p0,p1,p2,p3,n){const o=[];for(let i=1;i<=n;i++){const t=i/n,u=1-t;o.push([u*u*u*p0[0]+3*u*u*t*p1[0]+3*u*t*t*p2[0]+t*t*t*p3[0],u*u*u*p0[1]+3*u*u*t*p1[1]+3*u*t*t*p2[1]+t*t*t*p3[1]])}return o}
@@ -743,7 +747,9 @@ function avRelief(L,o){
   const read=()=>{const d=x.getImageData(0,0,W,Hh).data,a=new Float32Array(N);for(let i=0;i<N;i++)a[i]=d[i*4+3]/255;return a};
   begin();L.sil.forEach(p=>x.fill(p));const sil=read();
   
-  let arm=null;if(L.arms&&L.arms.length){begin();L.arms.forEach(p=>x.fill(p));arm=read();sil.forEach((v,i)=>{sil[i]=Math.max(v,arm[i])});avBlur(arm,W,Hh,2.2*k)}
+  let arm=null;if(L.arms&&L.arms.length){begin();L.arms.forEach(p=>x.fill(p));const am=read();sil.forEach((v,i)=>{sil[i]=Math.max(v,am[i])});
+    begin();L.arms.forEach(p=>x.fill(p));x.globalCompositeOperation='destination-out';(L.agroove||[]).forEach(g=>{x.lineWidth=g.w*o.gw;x.stroke(g.p)});
+    const ag=read();arm=new Float32Array(N);[[1.2,.35],[2.6,.4],[5,.25]].forEach(([r,w])=>{const b=avBlur(Float32Array.from(r>2?am:ag),W,Hh,r*k);for(let i=0;i<N;i++)arm[i]+=b[i]*w})}
   /* muscle bellies with a groove between neighbours */
   begin();L.mus.forEach(m=>x.fill(m.p));x.globalCompositeOperation='destination-out';L.groove.forEach(g=>{x.lineWidth=g.w*o.gw;x.stroke(g.p)});
   const m0=read(),ms=(a,rs,ws)=>{const out=new Float32Array(N);rs.forEach((r,j)=>{const b=avBlur(Float32Array.from(a),W,Hh,r*k);for(let i=0;i<N;i++)out[i]+=b[i]*ws[j]});return out};
@@ -765,13 +771,13 @@ function avRelief(L,o){
   const img=x.createImageData(W,Hh),D=img.data,g=o.gain*k;
   const top=o.top*k,bot=o.bot*k;
   for(let yy=1;yy<Hh-1;yy++){const tv=Math.min(1,Math.max(0,(yy-top)/(bot-top)));
-    const dr=20-6*tv,dg=44-4*tv,db=54-2*tv,lr=226-26*tv,lg=238-12*tv,lb=240-8*tv;
+    const lc=o.lc||[226,238,240],dr=20-6*tv,dg=44-4*tv,db=54-2*tv,lr=lc[0]-26*tv,lg=lc[1]-12*tv,lb=lc[2]-8*tv;
     for(let xx=1;xx<W-1;xx++){const i=yy*W+xx,a=sil[i];if(a<.004){D[i*4+3]=0;continue}
       const gx=(Ht[i+1]-Ht[i-1])*g,gy=(Ht[i+W]-Ht[i-W])*g,nz=1/Math.sqrt(1+gx*gx+gy*gy);
       const up=gy*nz;
       let v=o.base+o.fr*Math.pow(1-nz,o.ex)+(up>0?o.up*up:o.dn*up);
       v+=o.fv*def*fib[i]*(.35+v);v=v<0?0:v>1?1:v;
-      D[i*4]=dr+(lr-dr)*v;D[i*4+1]=dg+(lg-dg)*v;D[i*4+2]=db+(lb-db)*v;D[i*4+3]=255*a*(o.a0+(.98-o.a0)*v)}}
+      D[i*4]=dr+(lr-dr)*v;D[i*4+1]=dg+(lg-dg)*v;D[i*4+2]=db+(lb-db)*v;D[i*4+3]=255*a*(o.a0+((o.am||.98)-o.a0)*Math.pow(v,o.ag||1))}}
   x.setTransform(1,0,0,1,0,0);x.putImageData(img,0,0);
   return cv.toDataURL('image/png');
 }
@@ -961,8 +967,8 @@ const AVDEF=`<defs><linearGradient id="avg" x1="0" y1="0" x2="0" y2="1"><stop of
 function avGrooves(G){
   const {y,neckR:nr,sh,J,uaA:u,elbowA:e,faA:fa,wristA:wr,handW:hw,chestA:c,waistA:w,hipA:h,lx,thighA:t,kneeA:k,calfA:ca,ankleA:an,W,wy}=G;
   const ro=mono([.3,.34,.38,.42,.47,.51,.548],[c*.46,w*.52,w*.53,w*.5,w*.42,w*.26,w*.07]),o=[];
-  const g=(pts,wd=.7,m=1)=>{for(const s of m?[1,-1]:[1])o.push({pts:pts.map(([x,f])=>[s*x,y(f)]),w:wd})};
-  const ga=(pts,wd=.7)=>{for(const s of[1,-1]){const A=armFrame(G,s);o.push({pts:pts.map(([f,v])=>A(f,v)),w:wd})}};
+  const g=(pts,wd=.7,m=1)=>{const fm=pts.reduce((a,p)=>a+p[1],0)/pts.length,xm=pts.reduce((a,p)=>a+Math.abs(p[0]),0)/pts.length;wd*=G.fade(fm,xm);for(const s of m?[1,-1]:[1])o.push({pts:pts.map(([x,f])=>[s*x,y(f)]),w:wd})};
+  const ga=(pts,wd=.7)=>{wd*=G.fade(.35,99);for(const s of[1,-1]){const A=armFrame(G,s);o.push({pts:pts.map(([f,v])=>A(f,v)),w:wd})}};
   /* neck: both edges of the neck muscle, notch above the breast bone */
   g([[nr*.98,.106],[nr*.75,.13],[nr*.4,.155],[nr*.16,.17]],.8);
   g([[nr*.62,.112],[nr*.42,.135],[nr*.12,.16]],.55);
@@ -1002,14 +1008,40 @@ function avGrooves(G){
   ga([[.515,-wr*.9],[.518,0],[.515,wr*.9]],.45);
   return o;
 }
+/* grooves of the side view (facing right): x is depth in cm, front positive. arm:1 cuts the arm in front of the body */
+function avGroovesSide(G){
+  const F=G.front,B=G.back,ac=G.ac,aw=G.aw,{thighB:tb,kneeA:k,calfA:ca,ankleA:an,W,nf,nb}=G,o=[],g=(pts,w=.7,arm=0)=>{const fm=pts.reduce((a,p)=>a+p[1],0)/pts.length;o.push({pts,w:w*G.fade(fm,arm?99:0),arm})};
+  g([[nb*.4,.105],[nf*.2,.13],[nf*.75,.158]],.7);
+  g([[nb*.9,.13],[nb*1.2,.16]],.5);
+  if(!W)g([[F(.29)*.45,.282],[F(.3)*.8,.302],[F(.3)*1.0,.3]],.9);
+  for(let i=0;i<4;i++){const f=.29+i*.02;g([[F(f)*.2,f],[F(f+.012)*.45,f+.012]],.5)}
+  g([[F(.32)*.72,.32],[F(.4)*.8,.4],[F(.47)*.74,.48]],.75);
+  g([[B(.48)*.6,.485],[0,.5],[F(.52)*.55,.53],[F(.55)*.72,.56]],.8);
+  g([[B(.5)*.55,.5],[B(.535)*.75,.528],[B(.555)*.55,.56]],.6);
+  g([[B(.56)*.95,.578],[B(.56)*.55,.584],[B(.56)*.1,.582]],.9);
+  g([[tb*.05,.58],[tb*.1,.64],[0,.72]],.8);
+  g([[tb*.6,.6],[tb*.55,.66],[k*.6,.712]],.6);
+  g([[-tb*.45,.6],[-tb*.5,.66],[-k*.45,.722]],.6);
+  g([[k*.55,.73],[k*1.0,.735],[k*1.0,.755],[k*.55,.76]],.6);
+  g([[-.8-ca*.15,.752],[-.8-ca*.65,.775],[-.8-ca*.55,.83],[-.8-ca*.1,.86]],.75);
+  g([[ca*.5-.8,.77],[an*.55,.9]],.65);
+  g([[-an*.3,.88],[-an*.6,.935]],.55);
+  /* arm */
+  g([[ac(.285)-aw(.285)*.9,.29],[ac(.29),.284],[ac(.295)+aw(.295)*.9,.3]],.75,1);
+  g([[ac(.31)-aw(.31)*.05,.31],[ac(.35)-aw(.35)*.1,.35],[ac(.385),.385]],.6,1);
+  g([[ac(.4)-aw(.4)*.8,.402],[ac(.405),.398],[ac(.41)+aw(.41)*.8,.405]],.55,1);
+  g([[ac(.43)+aw(.43)*.2,.43],[ac(.47)+aw(.47)*.1,.47],[ac(.5),.5]],.5,1);
+  return o;
+}
 function avLayers(G,B,sd){
   const P=B.P,q=pts=>pts.map(P),D=d=>new Path2D(d),ds=h=>[...h.matchAll(/ d="([^"]+)"/g)].map(m=>m[1]);
-  const L={sil:B.sil.map(D),mus:[],soft:[],ridge:[],groove:[],fibs:[]};
+  const L={sil:B.sil.map(D),mus:[],soft:[],ridge:[],groove:[],agroove:[],fibs:[]};
   if(sd){
     L.arms=[D(B.arm)];
     const lines=new Path2D();ds(avFibers(G,P,true)).forEach(d=>lines.addPath(D(d)));
-    L.mus.push({p:D(B.body+B.sil[1]),lines});
-    ds(avMuscles(G,P,true)+avDetail(G,P,'side')).forEach(d=>L.groove.push({p:D(d),w:.8}));
+    L.mus.push({p:D(B.body),lines:null},{p:D(B.sil[1])});
+    const q2=pts=>pts.map(([x,f])=>P([x,G.y(f)]));
+    for(const gr of avGroovesSide(G))(gr.arm?L.agroove:L.groove).push({p:D(smooth(q2(gr.pts),false,.5)),w:gr.w*1.35});
   }else{
     L.mus.push({p:D(B.body+B.sil.slice(-3).join(''))});
     for(const m of avAnat(G)){const p=D(smooth(q(m.pts),true,.5));if(m.soft)L.soft.push(p);else L.fibs.push({p,lines:avLines(m,P)})}
@@ -1019,10 +1051,12 @@ function avLayers(G,B,sd){
   return L;
 }
 let AVR={};
+/* 2D look: clearer glass than the 3D texture, light tinted blue-green, flat parts nearly transparent */
+const AVGL={a0:.06,am:.95,ag:1.6,lc:[210,238,244],up:.5,fr:1.2};
 function avImage(G,B,sd){
-  const k=AVS.drag?1.4:2.5,key=[sd,k,B.body.length,B.body.slice(0,400),B.body.slice(-400),B.arm].join('|');
+  const k=AVS.drag?1.4:2.5,key=[sd,k,G.fat.toFixed(3),B.body.length,B.body.slice(0,400),B.body.slice(-400),B.arm].join('|');
   if(AVR.key===key)return AVR.url;
-  const url=avRelief(avLayers(G,B,sd),{k,def:G.def,groove:.85,gain:1,top:B.P([0,0])[1],bot:B.P([0,G.H])[1]});
+  const url=avRelief(avLayers(G,B,sd),{...AVGL,a0:AVGL.a0+.14*G.fat,ag:AVGL.ag-.4*G.fat,k,def:G.def,groove:.85,gain:1,top:B.P([0,0])[1],bot:B.P([0,G.H])[1]});
   AVR={key,url};return url;
 }
 function renderAvatar(){
@@ -1274,8 +1308,8 @@ const SDFC={};
 /* grooves of the back, same frame as avGrooves (seen from behind, mirrored) */
 function avGroovesBack(G){
   const {y,neckR:nr,sh,J,uaA:u,elbowA:e,faA:fa,chestA:c,waistA:w,hipA:h,lx,thighA:t,kneeA:k,calfA:ca,W}=G,o=[];
-  const g=(pts,wd=.7,m=1)=>{for(const s of m?[1,-1]:[1])o.push({pts:pts.map(([x,f])=>[s*x,y(f)]),w:wd})};
-  const ga=(pts,wd=.7)=>{for(const s of[1,-1]){const A=armFrame(G,s);o.push({pts:pts.map(([f,v])=>A(f,v)),w:wd})}};
+  const g=(pts,wd=.7,m=1)=>{const fm=pts.reduce((a,p)=>a+p[1],0)/pts.length,xm=pts.reduce((a,p)=>a+Math.abs(p[0]),0)/pts.length;wd*=G.fade(fm,xm);for(const s of m?[1,-1]:[1])o.push({pts:pts.map(([x,f])=>[s*x,y(f)]),w:wd})};
+  const ga=(pts,wd=.7)=>{wd*=G.fade(.35,99);for(const s of[1,-1]){const A=armFrame(G,s);o.push({pts:pts.map(([f,v])=>A(f,v)),w:wd})}};
   g([[0,.14],[0,.25],[0,.38],[0,.5]],1.3,0);
   g([[sh-u*.6,.176],[c*.6,.205],[c*.32,.27],[c*.08,.365]],.85);
   g([[c*.32,.205],[c*.7,.205],[c*.86,.24],[c*.62,.288],[c*.36,.262],[c*.32,.205]],.75);
