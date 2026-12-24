@@ -542,12 +542,20 @@ function mono(xs,ys){
   for(let i=0;i<n-1;i++){if(d[i]===0){m[i]=0;m[i+1]=0;continue}const a=m[i]/d[i],b=m[i+1]/d[i],h=a*a+b*b;if(h>9){const t=3/Math.sqrt(h);m[i]=t*a*d[i];m[i+1]=t*b*d[i]}}
   return x=>{if(x<=xs[0])return ys[0];if(x>=xs[n-1])return ys[n-1];let i=0;while(x>xs[i+1])i++;const h=xs[i+1]-xs[i],t=(x-xs[i])/h,t2=t*t,t3=t2*t;return(2*t3-3*t2+1)*ys[i]+(t3-2*t2+t)*h*m[i]+(-2*t3+3*t2)*ys[i+1]+(t3-t2)*h*m[i+1]};
 }
+/* ideal figure: healthy, athletic circumferences for a given height and sex (fractions of height),
+   a little finer or stronger with the bone build (wrist). The figure's shapes are tuned on this body;
+   a user's own measures then only add or take away volume where they differ from it */
+function idealD(H,W,hand){
+  const fr=hand?Math.min(1.1,Math.max(.9,hand/(H*(W?.094:.099)))):1,b=f=>1+(fr-1)*f;
+  const r=W?{brust:.53,taille:.41,bauch:.45,huefte:.575,hals:.195,oa:.165,ol:.33,wade:.205}:{brust:.56,taille:.45,bauch:.47,huefte:.53,hals:.215,oa:.19,ol:.315,wade:.215};
+  return{brust:r.brust*H*b(.5),taille:r.taille*H*b(.4),bauch:r.bauch*H*b(.4),huefte:r.huefte*H*b(.4),hals:r.hals*H*b(.8),oa:r.oa*H*b(.7),ol:r.ol*H*b(.5),wade:r.wade*H*b(.8)};
+}
 function derive(D){
   const {H}=D,E=(C,k)=>Math.max(C,1)/(Math.PI*Math.sqrt(2*(1+1/(k*k))));
   /* inside leg length moves the crotch: everything above and below is stretched evenly */
   /* body proportions: the landmark table (LM) keeps its old fractions; this curve moves them to where they sit on a real body
      (between average anthropometry and an athletic figure). Inside leg length, if given, sets the crotch */
-  const cr=D.ib?Math.min(.57,Math.max(.47,1-D.ib/H)):.555;
+  const cr=D.ib?Math.min(.57,Math.max(.47,1-D.ib/H)):.52;
   const PM=mono([0,.135,.2,.27,.3,.4,.45,.52,LM.crotch,LM.knee,.95,1],[0,.135,.185,.24,.275,.36,.40,cr-.04,cr,cr+(.715-.52)*(1-cr)/.48,.95,1]),y=f=>H*PM(f);
   const W=D.W,G={H,y,W};
   const k=W?[1.22,1.36,1.28,1.46]:[1.3,1.3,1.2,1.38];
@@ -561,7 +569,7 @@ function derive(D){
   G.ankleA=D.knoechel?E(D.knoechel,1.1):E(D.wade*.6,1.1)*(D.hand?Math.min(1.1,Math.max(.9,D.hand/(W?15.5:17.5))):1);
   G.uaA=E(oa,1.05);G.elbowA=G.uaA*.8;G.faA=G.uaA*.88;G.wristA=D.hand?E(D.hand,1.25):G.uaA*.52;
   G.neckR=D.hals/(2*Math.PI);G.handW=H*.026*(D.hand?Math.min(1.15,Math.max(.85,D.hand/(W?15.5:17.5))):1);G.footW=H*.031;
-  G.J=W?G.chestA*.93+G.uaA*.62:G.chestA+G.uaA*.72;
+  G.J=W?G.chestA*.72+G.uaA*.4:G.chestA*.93+G.uaA*.5;
   /* shoulder girth sets how far the shoulder caps reach out (outer edge = J + 1.3 upper arm radius) */
   if(D.schulter)G.J=Math.max(G.chestA*.85+G.uaA*.5,Math.min(E(D.schulter,1.75)-G.uaA*1.2,G.chestA*1.1+G.uaA*.9));G.sh=G.J+G.uaA*(W?.4:.55);
   G.lx=Math.max(G.hipA-G.thighA*.95,G.thighA+.4);
@@ -569,34 +577,43 @@ function derive(D){
   /* side profile (half width) and depth of the trunk, smooth through the landmarks */
   G.wy=mono([.262,LM.chest,.35,LM.waist,LM.belly,LM.hip,LM.crotch],[G.chestA*.97,G.chestA,(G.chestA*.55+G.waistA*.45),G.waistA,G.bellyA,G.hipA,hipOut*.99]);
   G.dy=mono([.262,LM.chest,LM.waist,LM.belly,LM.hip,LM.crotch],[G.chestB*.95,G.chestB,G.waistB,G.bellyB,G.hipB,G.hipB*.92]);
-  G.zy=W?mono([.25,LM.chest,.35,LM.waist,LM.belly,LM.hip],[0,G.chestB*.14,0,0,(G.bellyB-G.waistB)*.5,0]):mono([LM.chest,LM.waist,LM.belly,LM.hip],[0,0,(G.bellyB-G.waistB)*.55,0]);
+  /* the ideal body's trunk depth; what the user has more (or less) than that is laid on mostly where fat sits:
+     belly to the front, seat and hips to the back */
+  const I=idealD(H,W,D.hand);G.ideal=I;
+  const iB=(C,kk)=>E(C,kk)/kk,iy=mono([.262,LM.chest,LM.waist,LM.belly,LM.hip,LM.crotch],[iB(I.brust,k[0])*.95,iB(I.brust,k[0]),iB(I.taille,k[1]),iB(I.bauch,k[2]),iB(I.huefte,k[3]),iB(I.huefte,k[3])*.92]);
+  G.wf=mono([.262,LM.chest,.35,LM.waist,LM.belly,LM.hip,LM.crotch],[.5,.6,.68,.78,.82,.35,.4]);
+  G.zy=W?mono([.25,LM.chest,.35],[0,G.chestB*.14,0]):()=>0;
   /* front and back of the trunk: hollow lower back, rounded seat, slight chest curve. Shared by side view and 3D */
   /* back: rounded upper back (thoracic curve), hollow lower back (lumbar curve), then the seat: the spine's S */
-  G.bk=mono([.262,.29,.33,.37,.41,.45,.475,.495,.51,.525,.545,LM.crotch],[1.06,1.06,.95,.82,.74,.76,.9,.98,.93,.84,.78,.8]);
-  G.fk=W?mono([.262,.3,.345,LM.waist,LM.crotch],[1.02,1.12,1,1,.94]):mono([.23,.25,.27,.295,.33,LM.waist,LM.crotch],[1.02,1.08,1.1,1.0,.95,1,.94]);
-  G.cz=f=>G.zy(f)+G.dy(f)*(G.fk(f)-G.bk(f))/2;G.bz=f=>G.dy(f)*(G.fk(f)+G.bk(f))/2;
+  G.bk=mono([.262,.29,.33,.37,.41,.45,.475,.495,.51,.525,.545,LM.crotch],[1.06,1.03,.96,.9,.87,.88,.93,.99,1.0,.95,.88,.84]);
+  G.fk=W?mono([.262,.3,.345,LM.waist,LM.crotch],[1.02,1.12,1,1,.94]):mono([.23,.25,.27,.295,.33,.37,LM.waist,.43,LM.belly,.48,.51,LM.crotch],[.96,1.0,1.02,.95,.93,.94,.95,.92,.88,.87,.9,.94]);
+  G.prof=(fk,zy)=>{const fr=f=>{const d=iy(f),ex=(G.dy(f)-d)*(fk(f)+G.bk(f));return[zy(f)+d*fk(f)+ex*G.wf(f),zy(f)-d*G.bk(f)-ex*(1-G.wf(f))]};
+    return{cz:f=>{const[a,b]=fr(f);return(a+b)/2},bz:f=>{const[a,b]=fr(f);return(a-b)/2}}};
+  {const P=G.prof(G.fk,G.zy);G.cz=P.cz;G.bz=P.bz}
   G.front=f=>G.cz(f)+G.bz(f);G.back=f=>G.cz(f)-G.bz(f);
   G.nf=G.neckR*.92+.8;G.nb=-G.neckR*.95+.4;
   /* hanging arm seen from the side: centre line and half depth */
   G.ac=mono([.2,.27,LM.elbow,LM.wrist,.6],[.4,-.2,-1.2,-.2,.5]);
-  G.aw=mono([.2,.235,LM.arm,.34,LM.elbow,.445,LM.wrist,.565,.61],[G.uaA*.9,G.uaA*1.02,G.uaA*.98,G.uaA*.9,G.elbowA*.95,G.faA*1.06,G.wristA*1.05,G.handW*1.02,G.handW*.6]);
+  G.aw=mono([.2,.235,LM.arm,.34,LM.elbow,.445,LM.wrist,.565,.61],[G.uaA*.9,G.uaA*1.02,G.uaA*.98,G.uaA*.9,G.elbowA*.95,G.faA*1.06,G.wristA*1.05,G.handW*1.02,G.handW*1.0]);
   G.toe=H*.118;G.heel=-H*.036;
   const side=Math.max(hipOut,G.bellyA,G.waistA);
   G.wx=side+1.4+Math.max(G.wristA,G.handW*.9);
   G.ex=Math.max((G.J+G.wx)/2,Math.max(G.waistA,G.bellyA)+1+G.elbowA);
   G.fx=Math.max(G.ex+(G.wx-G.ex)*.3,G.bellyA+.6+G.faA);
   /* anatomical pose: arms away from the body just enough that the hands clear the hips */
-  let a=.24;for(;a<.5;a+=.01){const xw=G.J+H*.185*Math.sin(a)+H*.12*Math.sin(a+.09);if(xw-G.wristA*1.1>side+2)break}
+  /* arms hang close beside the body as in the reference figure, palms turned to the thighs; just enough angle that the hands clear the hips */
+  let a=.08;for(;a<.5;a+=.005){const xw=G.J+H*.185*Math.sin(a)+H*.12*Math.sin(a+.09);if(xw-G.wristA*.7>side+.8)break}
   G.armA=a;
   /* arm: shoulder at 18.5 %, elbow at 37 %, wrist at 49 % of height; the hand is 40 % longer than the old table */
-  G.ya=f=>H*(f<=.2?PM(f):f<=LM.elbow?.185+(f-.2)*(.37-.185)/(LM.elbow-.2):f<=LM.wrist?.37+(f-LM.elbow)*(.49-.37)/(LM.wrist-LM.elbow):.49+(f-LM.wrist)*1.4);
+  G.ya=f=>H*(f<=.2?PM(f):f<=LM.elbow?.185+(f-.2)*(.365-.185)/(LM.elbow-.2):f<=LM.wrist?.365+(f-LM.elbow)*(.475-.365)/(LM.wrist-LM.elbow):.475+(f-LM.wrist)*1.25);
   /* the 3D figure keeps the arms hanging, palms inward */
   G.hang={ex:G.ex,fx:G.fx,wx:G.wx};
   {const A=armFrame(G,1);G.ex=A(LM.elbow,0)[0];G.fx=A(.445,0)[0];G.wx=A(LM.wrist,0)[0];G.hx=A(.6,0)[0]}
   /* how clearly the muscles show (0..1). Fixed for now, later driven by the measurements */
   /* fat layer: waist against height (waist-to-height ratio) says how much padding lies over the muscles.
      0 = lean (about 0.42), 1 = a lot (about 0.60). Belly grooves fade first, shoulders, arms and calves last */
-  const whtr=D.taille/H;G.fat=Math.min(1,Math.max(0,(whtr-(W?.44:.42))/.18));
+  /* fat: how far waist and belly lie above the ideal body (0 = ideal or leaner, 1 = about 30 % more) */
+  const xs=(D.taille/I.taille+D.bauch/I.bauch)/2;G.fat=Math.min(1,Math.max(0,(xs-1)/.3));
   G.fade=(f,ax)=>1-G.fat*(f>.29&&f<.57&&ax<G.waistA*1.05?.92:f>.5&&f<.75?.7:.5);
   G.def=(W?.75:1)*(1-.45*G.fat);
   return G;
@@ -614,21 +631,21 @@ function outline(G){
     [wx-wristA,y(LM.wrist)],[fx-faA,y(.445)],[ex-elbowA,y(LM.elbow)],[chestA+.5,y(.32)],[chestA*.95,y(.268)]];
   for(let f=.28;f<LM.crotch-.001;f+=.012)R.push([wy(f),y(f)]);
   R.push([wy(LM.crotch),y(LM.crotch)],
-    [lx+thighA*.93,y(.63)],[lx+kneeA*1.06,y(.71)],[lx+kneeA,y(LM.knee)],[lx+calfA*1.03,y(LM.calf)],[lx+ankleA*1.25,y(.9)],[lx+ankleA,y(.94)],
+    [lx+thighA*.93,y(.63)],[lx+kneeA*1.04,y(.7)],[lx+kneeA*.97,y(LM.knee)],[lx+calfA*1.1,y(.765)],[lx+calfA*1.0,y(.81)],[lx+calfA*.8,y(.87)],[lx+ankleA*1.2,y(.905)],[lx+ankleA,y(.94)],
     [lx+ankleA*1.14,y(.955)],[lx+ankleA*1.05,y(.972)],[lx+footW*1.02,y(.988)],[lx+footW*.9,y(.999)],[lx+footW*.1,y(1.003)],[lx-footW*.52,y(1)],[lx-footW*.66,y(.99)],
     [lx-ankleA*1.02,y(.974)],[lx-ankleA*1.1,y(.956)],
-    [lx-ankleA,y(.94)],[lx-ankleA*1.12,y(.9)],[lx-calfA*.9,y(.79)],[lx-kneeA*.95,y(LM.knee)],[lx-thighA*.85,y(.64)],[Math.max(lx-thighA*.95,.6),y(.585)],[0,y(.572)]);
+    [lx-ankleA,y(.94)],[lx-ankleA*1.1,y(.905)],[lx-calfA*.76,y(.87)],[lx-calfA*.95,y(.83)],[lx-calfA*1.02,y(.775)],[lx-kneeA*.9,y(LM.knee)],[lx-thighA*.85,y(.64)],[Math.max(lx-thighA*.95,.6),y(.585)],[0,y(.572)]);
   return[...R,...R.slice(0,-1).reverse().map(([a,b])=>[-a,b])];
 }
 /* side outline, facing right: back of neck down the back and the leg, round the foot, up the front */
 function outlineSide(G){
   const {y,nf,nb,chestB,thighB,kneeA,calfA,ankleA,toe,heel}=G,fr0=G.front(.262),bk0=G.back(.262);
-  const R=[[nb*.95+1.6,y(.1)],[nb-.6,y(.14)],[nb+(bk0-nb)*.6,y(.155)],[nb+(bk0-nb)*.65,y(.175)],[nb+(bk0-nb)*.88,y(.2)],[bk0*.98,y(.232)]];
+  const R=[[nb*.95+1.6,y(.1)],[nb-.3,y(.135)],[nb+(bk0-nb)*.12,y(.15)],[nb+(bk0-nb)*.38,y(.168)],[nb+(bk0-nb)*.66,y(.19)],[nb+(bk0-nb)*.88,y(.212)],[bk0*.99,y(.236)]];
   for(let f=.262;f<LM.crotch;f+=.012)R.push([G.back(f),y(f)]);
-  R.push([G.back(LM.crotch)*.97,y(LM.crotch)],[-thighB*1.0,y(.585)],[-thighB*.98,y(.62)],[-thighB*.86,y(.68)],[-kneeA*.86,y(LM.knee)],
-    [-(calfA*1.22+.8),y(.758)],[-(calfA*.95+.8),y(.845)],[-ankleA*1.05,y(.905)],[-ankleA*.85,y(.945)],[heel*.92,y(.97)],[heel,y(.99)],[heel*.85,y(1)],
+  R.push([G.back(LM.crotch)*.9+(-thighB)*.1,y(LM.crotch+.008)],[-thighB*1.0,y(.592)],[-thighB*.98,y(.62)],[-thighB*.86,y(.68)],[-kneeA*.9,y(.722)],[-kneeA*.92,y(LM.knee)],
+    [-(calfA*1.05+.8),y(.75)],[-(calfA*1.22+.8),y(.768)],[-(calfA*1.24+.8),y(.788)],[-(calfA*1.12+.8),y(.815)],[-(calfA*.95+.8),y(.85)],[-ankleA*1.05,y(.905)],[-ankleA*.85,y(.945)],[heel*.92,y(.97)],[heel,y(.99)],[heel*.85,y(1)],
     [toe*.55,y(1.002)],[toe*.96,y(.999)],[toe,y(.99)],[toe*.9,y(.978)],[toe*.55,y(.968)],[ankleA*1.25,y(.952)],[ankleA*1.05,y(.93)],
-    [ankleA*1.0,y(.9)],[calfA*.74-.8,y(.8)],[kneeA*.94,y(.76)],[kneeA*1.1,y(LM.knee)],[kneeA*1.04,y(.7)],[thighB*1.1,y(.645)],[thighB*1.14,y(.605)],[G.front(LM.crotch)*1.02,y(.575)]);
+    [ankleA*1.0,y(.9)],[calfA*.74-.8,y(.8)],[kneeA*.94,y(.76)],[kneeA*1.1,y(LM.knee)],[kneeA*1.12,y(.7)],[thighB*1.2,y(.645)],[thighB*1.24,y(.605)],[G.front(LM.crotch)*1.02,y(.575)]);
   for(let f=LM.crotch;f>=.262;f-=.012)R.push([G.front(f),y(f)]);
   R.push([fr0*1.0,y(.235)],[nf+(fr0-nf)*.62,y(.198)],[nf+(fr0-nf)*.38,y(.165)],[nf+.8,y(.14)],[nf*.95+1.6,y(.1)]);
   return R;
@@ -648,7 +665,7 @@ function armFrame(G,side=1){
   const S=[];let x=J,yy=y(f0);
   /* proportions: the arm parameter keeps the old landmarks, but the upper arm is drawn shorter and the forearm longer
      (elbow at about 37.5 % of height from the top, wrist unchanged) */
-  const sc=f=>f<fe?(.37-.185)/(fe-f0):f<LM.wrist?(.49-.37)/(LM.wrist-fe):1.4;
+  const sc=f=>f<fe?(.365-.185)/(fe-f0):f<LM.wrist?(.475-.365)/(LM.wrist-fe):1.25;
   for(let f=f0;f<=.68;f+=st){const a=ang(f),l=H*st*sc(f);S.push([x,yy,a]);x+=Math.sin(a)*l;yy+=Math.cos(a)*l}
   return(f,v)=>{let b;const i=Math.round((f-f0)/st);
     if(i<0){const d=(f-f0)*H;b=[J+Math.sin(a1)*d,y(f0)+Math.cos(a1)*d,a1]}else b=S[Math.min(i,S.length-1)];
@@ -663,16 +680,16 @@ function capsule(pts,w0,w1){
 }
 const area=pts=>pts.reduce((s,p,i)=>{const q=pts[(i+1)%pts.length];return s+p[0]*q[1]-q[0]*p[1]},0);
 function frontParts(G){
-  const {y,neckR,sh,J,uaA,elbowA,faA,wristA,handW,chestA,lx,thighA,kneeA,calfA,ankleA,footW,wy,H}=G;
+  const {y,neckR,sh,J,uaA,elbowA,faA,wristA,chestA,lx,thighA,kneeA,calfA,ankleA,footW,wy,H}=G,handW=G.handW*1.0;
   const n0=[neckR*1.3,y(.122)];
   const R=[[neckR*1.02,y(.095)],[neckR*1.14,y(.108)],n0,
-    ...bez(n0,[neckR+(sh-neckR)*.3,y(.142)],[sh-uaA*.62,y(.158)],[sh*.99,y(.203)],7),[J+uaA*.35,y(.236)],[chestA*1.01,y(.262)]];
+    ...bez(n0,[neckR+(sh-neckR)*.3,y(.142)],[sh-uaA*.62,y(.158)],[sh*.99,y(.2)],7),[J+uaA*.05,y(.222)],[chestA*1.0,y(.245)]];
   for(let f=.28;f<LM.crotch-.001;f+=.012)R.push([wy(f),y(f)]);
   R.push([wy(LM.crotch),y(LM.crotch)],
-    [lx+thighA*.93,y(.63)],[lx+kneeA*1.06,y(.71)],[lx+kneeA,y(LM.knee)],[lx+calfA*1.03,y(LM.calf)],[lx+ankleA*1.25,y(.9)],[lx+ankleA,y(.94)],
+    [lx+thighA*.93,y(.63)],[lx+kneeA*1.04,y(.7)],[lx+kneeA*.97,y(LM.knee)],[lx+calfA*1.1,y(.765)],[lx+calfA*1.0,y(.81)],[lx+calfA*.8,y(.87)],[lx+ankleA*1.2,y(.905)],[lx+ankleA,y(.94)],
     [lx+ankleA*1.14,y(.955)],[lx+ankleA*1.05,y(.972)],[lx+footW*1.02,y(.988)],[lx+footW*.9,y(.999)],[lx+footW*.1,y(1.003)],[lx-footW*.52,y(1)],[lx-footW*.66,y(.99)],
     [lx-ankleA*1.02,y(.974)],[lx-ankleA*1.1,y(.956)],
-    [lx-ankleA,y(.94)],[lx-ankleA*1.12,y(.9)],[lx-calfA*.9,y(.79)],[lx-kneeA*.95,y(LM.knee)],[lx-thighA*.85,y(.64)],[Math.max(lx-thighA*.95,.6),y(.585)],[0,y(.572)]);
+    [lx-ankleA,y(.94)],[lx-ankleA*1.1,y(.905)],[lx-calfA*.76,y(.87)],[lx-calfA*.95,y(.83)],[lx-calfA*1.02,y(.775)],[lx-kneeA*.9,y(LM.knee)],[lx-thighA*.85,y(.64)],[Math.max(lx-thighA*.95,.6),y(.585)],[0,y(.572)]);
   const trunk=[...R,...R.slice(0,-1).reverse().map(([a,b])=>[-a,b])],sg=Math.sign(area(trunk));
   const fix=p=>Math.sign(area(p))===sg?p:p.slice().reverse();
   const wo=mono([.19,.215,.25,.285,.33,.385,LM.elbow,.43,.47,LM.wrist,.545,.575],[uaA*.85,uaA*1.16,uaA*1.1,uaA*1.02,uaA*.98,elbowA*1.0,elbowA*1.02,faA*1.12,faA*.9,wristA*1.02,handW*.98,handW*.9]);
@@ -680,26 +697,27 @@ function frontParts(G){
   const arms=[],fingers=[],mitt=[];
   for(const s of[1,-1]){
     const A=armFrame(G,s),o=[],i=[];
-    for(let f=.19;f<=.575;f+=.006){o.push(A(f,wo(f)));i.push(A(f,-wi(f)))}
-    o.push(A(.581,handW*.72));i.push(A(.581,-handW*.72));
+    for(let f=.19;f<=.53;f+=.006){o.push(A(f,wo(f)));i.push(A(f,-wi(f)))}
     arms.push(fix([A(.178,uaA*.1),...o,...i.reverse()]));
     /* simple mitten outline for the dashed start shape, so it does not cut across the fingers */
     mitt.push(fix([A(.178,uaA*.1),...o.slice(0,-1),A(.6,handW*.85),A(.616,handW*.2),A(.612,-handW*.45),A(.598,-handW*.8),...i.slice(1)]));
     /* fingers: slim, tapering, slightly apart; middle finger longest, little finger shortest */
-    const fw=handW*.19;
-    [[.62,.016,.04,.92],[.21,.005,.046,1],[-.21,-.005,.043,.96],[-.6,-.016,.034,.84]].forEach(([v0,sp,l,wk])=>{
-      const pts=[];for(let k=0;k<=6;k++){const t=k/6*l;pts.push(A(.568+t,handW*v0+t*H*sp/l*.6))}
-      fingers.push(fix(capsule(pts,fw*1.05*wk,fw*.75*wk)))});
+    /* hand seen from the thumb side (palm towards the thigh): fingers lie behind one another, slightly curled inwards */
+    /* relaxed hand seen from the thumb side: back of the hand outside, palm and gently curled fingers towards the thigh */
+    {const w0=wristA/handW,HP=[[.512,w0*.98],[.528,w0*1.02],[.542,.8],[.558,.84],[.574,.78],[.59,.62],[.604,.36],[.613,.06],[.616,-.24],[.61,-.5],[.598,-.64],[.586,-.66],
+       [.573,-.74],[.559,-.94],[.545,-1.02],[.531,-.9],[.518,-w0*1.0]];
+     const C=[];for(let j=0;j<HP.length;j++){const p=HP[j],q=HP[(j+1)%HP.length];for(let k=0;k<3;k++){const t=k/3;C.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t])}}
+     const SM=C.map((p,j)=>{const a=C[(j+C.length-1)%C.length],b=C[(j+1)%C.length];return[(a[0]+2*p[0]+b[0])/4,(a[1]+2*p[1]+b[1])/4]});
+     fingers.push(fix(SM.map(([f,v])=>A(f,v*handW))))}
     /* thumb: starts at the wrist, reaches about to the middle of the index finger's first segment */
-    const th=[A(.522,wristA*.7),A(.537,handW*.95),A(.552,handW*1.24),A(.566,handW*1.46),A(.58,handW*1.6)];
-    fingers.push(fix(capsule(th,handW*.25,handW*.15)));
+
   }
   return{trunk,arms,fingers,mitt};
 }
 /* muscles of the front view as closed shapes in cm, with the direction of their fibres.
    fib: number = angle in degrees from the horizontal (mirrored for the left side), [x,f] = fan towards that point, 'a' = along the arm */
 function avAnat(G){
-  const {y,neckR:nr,sh,J,uaA:u,elbowA:e,faA:fa,wristA:wr,handW:hw,chestA:c,waistA:w,hipA:h,lx,thighA:t,kneeA:k,calfA:ca,ankleA:an,W,wy}=G;
+  const hw=G.handW*1.0,{y,neckR:nr,sh,J,uaA:u,elbowA:e,faA:fa,wristA:wr,handW:hw0,chestA:c,waistA:w,hipA:h,lx,thighA:t,kneeA:k,calfA:ca,ankleA:an,W,wy}=G;
   const M=[],q=a=>a.map(([x,f])=>[x,y(f)]);
   const add=(pts,fib,o={})=>{for(const s of[1,-1])M.push({pts:q(pts).map(([x,v])=>[s*x,v]),fib:Array.isArray(fib)?[s*fib[0],y(fib[1])]:fib,s,...o})};
   const arm=(pts,fib,o={})=>{for(const s of[1,-1]){const A=armFrame(G,s);M.push({pts:pts.map(([f,v])=>A(f,v)),fib,s,arm:A,f0:pts.reduce((a,p)=>a+p[0],0)/pts.length,...o})}};
@@ -737,6 +755,15 @@ function avRidges(G){
   for(const s of[1,-1]){o.push([[nr*.25,.168],[c*.35,.171],[c*.65,.175],[sh-u*.55,.18]].map(([x,f])=>[s*x,y(f)]));
     o.push([[h*.82,.462],[h*.62,.495],[w*.35,.53],[w*.12,.552]].map(([x,f])=>[s*x,y(f)]))}
   o.push([[0,y(.178)],[0,y(.25)]]);
+  /* tendons on the back of the hand and the wrist band, raised like in the reference figure */
+  const hw=G.handW;
+  for(const s of[1,-1]){const A=armFrame(G,s);
+    for(const v of[.5,.22,-.06,-.32])for(let r=0;r<2;r++)o.push([[.52,G.wristA*v*.7],[.536,hw*v*.8],[.552,hw*v*.86],[.57,hw*(v*.9-.04)]].map(([f,vv])=>A(f,vv)));
+    o.push([[.513,G.wristA*.95],[.515,0],[.513,-G.wristA*.95]].map(([f,vv])=>A(f,vv)));
+    /* finger edges: knuckle line and the curled fingers lying side by side */
+    for(let r=0;r<2;r++){o.push([[.578,hw*.62],[.582,hw*.25],[.584,-hw*.15],[.582,-hw*.45]].map(([f,vv])=>A(f,vv)));
+      for(const v of[.45,.15,-.15])o.push([[.586,hw*v],[.598,hw*(v-.14)],[.608,hw*(v-.32)]].map(([f,vv])=>A(f,vv)))}
+    o.push([[.53,-hw*.5],[.545,-hw*.68],[.565,-hw*.62]].map(([f,vv])=>A(f,vv)))}
   return o;
 }
 /* x-ray glass: the figure becomes a height field (body volume, muscle bellies, fibre ridges) and is lit like frosted glass.
@@ -979,7 +1006,7 @@ const AVDEF=`<defs><linearGradient id="avg" x1="0" y1="0" x2="0" y2="1"><stop of
 <filter id="avglow" x="-30%" y="-10%" width="160%" height="120%"><feGaussianBlur stdDeviation="9"/></filter><filter id="avhi"><feGaussianBlur stdDeviation="1"/></filter><filter id="avrim" x="-10%" y="-5%" width="120%" height="110%"><feGaussianBlur stdDeviation="2.6"/></filter></defs>`;
 /* grooves between the muscles of the front view: open lines in cm [x,f] with a width in svg units. Mirrored unless m:0 */
 function avGrooves(G){
-  const {y,neckR:nr,sh,J,uaA:u,elbowA:e,faA:fa,wristA:wr,handW:hw,chestA:c,waistA:w,hipA:h,lx,thighA:t,kneeA:k,calfA:ca,ankleA:an,W,wy}=G;
+  const hw=G.handW*1.0,{y,neckR:nr,sh,J,uaA:u,elbowA:e,faA:fa,wristA:wr,handW:hw0,chestA:c,waistA:w,hipA:h,lx,thighA:t,kneeA:k,calfA:ca,ankleA:an,W,wy}=G;
   const ro=mono([.3,.34,.38,.42,.47,.51,.548],[c*.46,w*.52,w*.53,w*.5,w*.42,w*.26,w*.07]),o=[];
   const g=(pts,wd=.7,m=1)=>{const fm=pts.reduce((a,p)=>a+p[1],0)/pts.length,xm=pts.reduce((a,p)=>a+Math.abs(p[0]),0)/pts.length;wd*=G.fade(fm,xm);for(const s of m?[1,-1]:[1])o.push({pts:pts.map(([x,f])=>[s*x,y(f)]),w:wd})};
   const ga=(pts,wd=.7)=>{wd*=G.fade(.35,99);for(const s of[1,-1]){const A=armFrame(G,s);o.push({pts:pts.map(([f,v])=>A(f,v)),w:wd})}};
@@ -1000,6 +1027,8 @@ function avGrooves(G){
   g([[0,.3],[0,.4],[0,.47],[0,.545]],W?.8:1.2,0);
   g([[c*.44,.298],[ro(.34),.34],[ro(.38),.38],[ro(.42),.42],[ro(.47),.47],[ro(.51),.51],[w*.08,.55]],W?.6:1.0);
   if(!W){g([[w*.02,.338],[ro(.338)*.5,.333],[ro(.338)*.98,.338]],.75);g([[w*.02,.379],[ro(.379)*.5,.376],[ro(.379)*.98,.381]],.8);g([[w*.02,.424],[ro(.424)*.5,.421],[ro(.424)*.97,.427]],.65)}
+  /* women: soft fold under the breast, faint abs as in the reference figure */
+  if(W){g([[c*.08,.272],[c*.3,.292],[c*.55,.29],[c*.78,.268]],1.1);g([[w*.02,.345],[ro(.345)*.5,.341],[ro(.345)*.9,.345]],.45);g([[w*.02,.385],[ro(.385)*.5,.382],[ro(.385)*.9,.386]],.45)}
   g([[c*.4,.3],[c*.62,.312],[c*.84,.322]],.55);
   g([[h*.86,.455],[h*.68,.49],[w*.4,.525],[w*.12,.552]],.65);
   /* thigh: sartorius, front muscle against the outer one, inner teardrop, knee cap */
@@ -1020,7 +1049,17 @@ function avGrooves(G){
   ga([[.405,e*.3],[.44,fa*.25],[.48,fa*.15],[.51,wr*.2]],.55);
   ga([[.425,-fa*.55],[.47,-fa*.45],[.505,-wr*.4]],.4);
   /* hand: tendons between the fingers, ball of the thumb */
-  for(const v of[.4,0,-.4])ga([[.548,hw*v*.8],[.566,hw*v]],.35);
+  /* inner edge of the upper arm: a rim where the arm lies against the trunk, so the armpit reads at the right height */
+  ga([[.2,-u*.6],[.235,-u*.88],[.28,-u*.95],[.33,-u*.93],[.37,-e*.88]],1.05);ga([[.21,u*.0],[.25,-u*.2],[.3,-u*.3]],.45);
+  /* back of the hand: tendons fanning from the wrist to the knuckles, knuckle line, thumb tendon */
+  for(const v of[.55,.25,-.05,-.3])ga([[.522,wr*(v-.14)*.6],[.548,hw*(v-.14)*.85],[.574,hw*((v-.14)*.95-.05)]],.55);
+  ga([[.574,hw*.7],[.58,hw*.3],[.583,-hw*.1],[.582,-hw*.4]],.35);
+  ga([[.518,-wr*.75],[.532,-hw*.62],[.548,-hw*.66]],.35);
+  /* fingers: lines between the curled fingers, from the knuckles to the tips */
+  for(const v of[.42,.12,-.18])ga([[.584,hw*v],[.598,hw*(v-.12)],[.609,hw*(v-.3)]],.5);
+  /* hand: finger folds and the line of the thumb */
+  for(const [f,v] of[[.596,.5],[.604,.15],[.607,-.2]])ga([[f-.012,hw*v],[f,hw*(v-.25)],[f+.004,hw*(v-.5)]],.35);
+  ga([[.53,-hw*.55],[.548,-hw*.6],[.566,-hw*.58]],.4);
   ga([[.522,hw*.35],[.54,hw*.5],[.556,hw*.75]],.4);
 
   return o;
@@ -1043,8 +1082,23 @@ function avGroovesSide(G){
   g([[-.8-ca*.15,.752],[-.8-ca*.65,.775],[-.8-ca*.55,.83],[-.8-ca*.1,.86]],.75);
   g([[ca*.5-.8,.77],[an*.55,.9]],.65);
   g([[-an*.3,.88],[-an*.6,.935]],.55);
+  /* more muscle structure, after the reference side view */
+  g([[nb*.6,.15],[B(.2)*.5,.19],[B(.24)*.7,.235]],.55);                      /* trapezius edge */
+  g([[B(.27)*.75,.27],[B(.31)*.55,.31],[B(.35)*.25,.36],[F(.4)*.05,.4]],.7);   /* edge of the wide back muscle */
+  for(let i=0;i<4;i++){const f=.3+i*.022;g([[F(f)*.25,f],[F(f)*.45,f+.01],[F(f)*.55,f+.022]],.45)} /* serratus */
+  g([[F(.36)*.55,.36],[F(.42)*.4,.42],[F(.47)*.3,.47],[0,.5]],.55);          /* oblique */
+  g([[B(.3)*.88,.3],[B(.36)*.85,.36],[B(.41)*.85,.41],[B(.45)*.8,.45]],.5);   /* spinal muscles */
+  g([[B(.5)*.3,.5],[0,.54],[tb*.1,.6],[-tb*.1,.66],[-k*.1,.72]],.55);        /* outer thigh band */
+  g([[tb*.85,.585],[tb*.95,.63],[k*.85,.69]],.45);                           /* front thigh */
+  g([[-tb*.8,.6],[-tb*.75,.66],[-k*.7,.72]],.45);                            /* back thigh */
+  g([[-.8-ca*.4,.765],[-.8-ca*.7,.8],[-.8-ca*.35,.85]],.45);                 /* calf split */
+  g([[k*.4,.77],[an*.75,.86],[an*.6,.92]],.45);                              /* shin muscle */
+  g([[ac(.22)+aw(.22)*.3,.22],[ac(.26)+aw(.26)*.5,.265],[ac(.3)+aw(.3)*.6,.3]],.45,1); /* front of the shoulder */
+  g([[ac(.3)+aw(.3)*.55,.3],[ac(.34)+aw(.34)*.5,.34],[ac(.37)+aw(.37)*.3,.372]],.4,1); /* biceps */
+  g([[ac(.3)-aw(.3)*.55,.3],[ac(.34)-aw(.34)*.5,.34],[ac(.37)-aw(.37)*.4,.372]],.4,1); /* triceps */
+  g([[ac(.42)-aw(.42)*.3,.42],[ac(.46)-aw(.46)*.35,.46],[ac(.5)-aw(.5)*.2,.5]],.35,1); /* forearm */
   /* arm */
-  g([[ac(.24)-aw(.24)*.9,.245],[ac(.26),.262],[ac(.245)+aw(.245)*.9,.25]],.6,1);
+  g([[ac(.24)-aw(.24)*.9,.245],[ac(.26),.262],[ac(.245)+aw(.245)*.9,.25]],.8,1);
   g([[ac(.31)-aw(.31)*.05,.31],[ac(.35)-aw(.35)*.1,.35],[ac(.385),.385]],.6,1);
   g([[ac(.43)+aw(.43)*.2,.43],[ac(.47)+aw(.47)*.1,.47],[ac(.5),.5]],.5,1);
   return o;
@@ -1057,7 +1111,7 @@ function avLayers(G,B,sd){
     const lines=new Path2D();ds(avFibers(G,P,true)).forEach(d=>lines.addPath(D(d)));
     L.mus.push({p:D(B.body),lines:null},{p:D(B.sil[1])});
     const q2=pts=>pts.map(([x,f])=>P([x,G.y(f)]));
-    for(const gr of avGroovesSide(G))(gr.arm?L.agroove:L.groove).push({p:D(smooth((gr.arm?gr.pts.map(([x,f])=>P([x,G.ya(f)])):q2(gr.pts)),false,.5)),w:gr.w*1.35});
+    for(const gr of avGroovesSide(G))(gr.arm?L.agroove:L.groove).push({p:D(smooth((gr.arm?gr.pts.map(([x,f])=>P([x,G.ya(f)])):q2(gr.pts)),false,.5)),w:gr.w*1.8});
   }else{
     L.mus.push({p:D(B.body+B.sil.slice(-3).join(''))});
     for(const m of avAnat(G)){const p=D(smooth(q(m.pts),true,.5));if(m.soft)L.soft.push(p);else L.fibs.push({p,lines:avLines(m,P)})}
@@ -1201,8 +1255,8 @@ function bodySDF(G,RH,RB){
   G=Object.assign({},G,G.hang);
   const H=G.H,Y=f=>H-G.y(f),Ya=f=>H-G.ya(f),fb=(f,b)=>({z:(f+b)/2,b:(f-b)/2});
   /* for women the bust is modelled as two soft shapes instead of a band, so the trunk itself gets a plain front */
-  const zy3=G.W?mono([LM.waist,LM.belly,LM.hip],[0,(G.bellyB-G.waistB)*.5,0]):G.zy,fk3=G.W?mono([.262,LM.waist,LM.crotch],[1,1,.94]):G.fk;
-  const cz=f=>zy3(f)+G.dy(f)*(fk3(f)-G.bk(f))/2,bz=f=>G.dy(f)*(fk3(f)+G.bk(f))/2,fr0=cz(.262)+bz(.262),bk0=cz(.262)-bz(.262);
+  const zy3=()=>0,fk3=G.W?mono([.262,LM.waist,LM.crotch],[1,1,.94]):G.fk;
+  const P3=G.prof(fk3,zy3),cz=P3.cz,bz=P3.bz,fr0=cz(.262)+bz(.262),bk0=cz(.262)-bz(.262);
   const R=[{f:.095,a:G.neckR*.95,...fb(G.nf*.95+1.6,G.nb*.95+1.6)},{f:.125,a:G.neckR,...fb(G.nf+1,G.nb+1)},{f:.15,a:G.neckR*1.15,...fb(G.nf*1.03+.4,G.nb*1.05+.4)},{f:.163,a:G.neckR+(G.sh-G.neckR)*.4,p:2.2,...fb(G.nf+(fr0-G.nf)*.12,G.nb*1.06+(bk0-G.nb)*.4)},{f:.178,a:G.neckR+(G.sh-G.neckR)*.75,p:2.4,...fb(G.nf+(fr0-G.nf)*.4,G.nb+(bk0-G.nb)*.75)},{f:.194,a:G.J*.95,p:2.5,...fb(G.nf+(fr0-G.nf)*.7,bk0*.96)},{f:.228,a:G.chestA*1.04+(G.J-G.chestA)*.45,p:2.4,...fb(fr0*.97,bk0*1.01)}];
   for(let f=.262;f<.55;f+=.016)R.push({f,a:G.wy(f),b:bz(f),z:cz(f),p:2.35-Math.min((f-.262)/.24,1)*.35});
   R.push({f:.552,a:G.wy(.552)*.92,b:bz(.552)*.93,z:cz(.552)},{f:.575,a:G.wy(.56)*.62,b:bz(.56)*.6,z:cz(.56)*.7});
