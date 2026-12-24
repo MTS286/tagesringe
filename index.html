@@ -1204,7 +1204,7 @@ async function avModelMake(sd,key){
   const grp=new TH.Group();grp.add(new TH.Mesh(geo,glass));grp.add(annySkin(TH,geo,gn.fat||0));if(ANNY.part)grp.add(annyShorts(TH,geo,H,gn.fat||0));
   if(mkeys().length>1){const gs=annyGeometry(TH,dims('start'),abd),gm=new TH.Mesh(gs,new TH.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,blending:TH.AdditiveBlending,side:TH.DoubleSide,vertexShader:'varying vec3 vN;varying vec3 vV;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',fragmentShader:'varying vec3 vN;varying vec3 vV;void main(){float f=1.0-abs(dot(normalize(vN),vV));float a=smoothstep(.82,.97,f)*.55;gl_FragColor=vec4(vec3(1.0),a);}'}));gm.renderOrder=2;grp.add(gm)}
   grp.rotation.y=sd?Math.PI/2:0;
-  const s2=318/H,ox=sd?-gn.toe*.28:0;grp.position.x=ox;sc.add(grp);
+  const s2=318/H,ox=0;grp.position.x=ox;sc.add(grp);
   sc.add(new TH.HemisphereLight(0xffffff,0x2a3a48,.6));
   const cam=new TH.OrthographicCamera(-150/s2,150/s2,H+8/s2,H-348/s2,-500,500);cam.position.set(0,0,200);
   r.setClearColor(0x000000,0);r.render(sc,cam);
@@ -1234,7 +1234,7 @@ function renderAvatar(){
   s+=avShorts(G,B,sd);
   }
   /* side view keeps the leader labels, the front view gets cards */
-  if(sd){
+  if(false){
     const anchor=f=>{const m=mimg&&mimg.an[f];if(m)return P(m);const[yy,x]=spotSide(G,f);return P([x,G.y(yy)])};
     const place=(list,side)=>{
       const items=list.filter(f=>firstLast(f)[1]!=null).map(f=>{const[x,yy]=anchor(f);return{f,x,y:yy,ly:yy}}).sort((a,b)=>a.y-b.y);
@@ -1253,8 +1253,8 @@ function renderAvatar(){
   const val=x=>n>1?esc(sg(x.d)):esc(de(x.v)),sub=fs=>fs.filter(f=>firstLast(f)[0]!=null).map(f=>{const x=avStat(f,T,n);return esc(ML[f])+' '+val(x)}).join(' · ');
   const card=(cls,title,x,f,extra)=>`<button class="av-card ${cls}" ${x.v!=null?`data-chart="${f}"`:'disabled'} style="--c:${x.c}" aria-label="${esc(title)}: ${x.v!=null?val(x)+' cm, '+x.l:'noch kein Wert'}"><span class="t">${esc(title)}<i aria-hidden="true">→</i></span><b>${x.v!=null?val(x)+'<small> cm</small>':'–'}</b><span class="s">${esc(x.l)}</span>${extra?`<span class="x">${extra}</span>`:''}</button>`;
   const tf=firstLast('bauch')[0]!=null?'bauch':'taille';
-  $('.av-stage').classList.toggle('cards',!sd&&!!n);
-  $('#av-cards').innerHTML=sd||!n?'':card('c-armR','Rechter Arm',st.armR,'oaR')+card('c-armL','Linker Arm',st.armL,'oaL')
+  $('.av-stage').classList.toggle('cards',!!n);
+  $('#av-cards').innerHTML=!n?'':card('c-armR','Rechter Arm',st.armR,'oaR')+card('c-armL','Linker Arm',st.armL,'oaL')
     +card('c-torso',ML[tf],st.torso,tf,sub(['taille','huefte'].filter(f=>f!==tf)))
     +card('c-legR','Rechtes Bein',st.legR,'olR',sub(['wade']))+card('c-legL','Linkes Bein',st.legL,'olL');
   const miss=missing3D();
