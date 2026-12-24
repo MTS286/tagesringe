@@ -104,7 +104,7 @@ section.box h2 small{font-size:13px;color:var(--mute)}
   <section class="box">
     <h2>Training <small id="t-sub">Ziel: 15 Minuten</small></h2>
     <div id="t-list" style="font-size:15px;color:var(--mute)">Heute noch kein Workout.</div>
-    <div class="row"><button id="t-rest">Heute Ruhetag</button><button class="pri" id="t-go" data-go="training">Workout auswählen</button></div>
+    <div class="row"><button id="t-move" class="hide">Auf morgen verschieben</button><button id="t-rest">Heute Ruhetag</button><button class="pri" id="t-go" data-go="training">Workout auswählen</button></div>
   </section>
 
   <section class="box">
@@ -141,7 +141,7 @@ section.box h2 small{font-size:13px;color:var(--mute)}
   <section class="box">
     <h2>Geplante Ruhetage <small>Tippe die Tage an, an denen du nicht trainierst</small></h2>
     <div class="plan" id="plan"></div>
-    <p class="note">An einem Ruhetag bestätigst du unter „Heute“ deine Erholung, dann schließt sich der Trainingsring. Wasser und Schritte zählen weiter wie sonst.</p>
+    <p class="note">An einem Ruhetag bestätigst du unter „Heute“ deine Erholung, dann schließt sich der Trainingsring. Wasser und Schritte zählen weiter wie sonst. Schaffst du ein Training vor einem Ruhetag nicht, kannst du es unter „Heute“ auf morgen verschieben.</p>
   </section>
 </main>
 
@@ -411,10 +411,12 @@ function persist(kind,key){
 function setStatus(t){$('#status').textContent=t}
 
 function day(k=today()){return S.days[k]||{water:0,steps:0,mins:0,done:[]}}
-/* Ruhetage: profile.rd = geplante Wochentage (0 = So … 6 = Sa), days[k].rest = an diesem Tag bestätigt. Beide Felder sind optional.
+/* Ruhetage: profile.rd = geplante Wochentage (0 = So … 6 = Sa), days[k].rest = an diesem Tag bestätigt. days[k].moved = Training auf den Folgetag
+   verschoben, der dafür kein Ruhetag mehr ist. Alle Felder sind optional.
    Nur die Bestätigung schließt den Ring, deshalb ändert ein neuer Plan keine vergangenen Tage. */
 const WD=['So','Mo','Di','Mi','Do','Fr','Sa'];
 const restDays=()=>Array.isArray(S.profile.rd)?S.profile.rd:[];
+const dayAt=off=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate()+off)};
 function pcts(d){const p=S.profile;return[Math.min(d.water/p.wg,1),d.rest?1:Math.min(d.mins/p.tg,1),Math.min(d.steps/p.sg,1)]}
 
 function ringSVG(p,big){
@@ -427,23 +429,26 @@ function renderToday(){
   const d=day(),p=S.profile,pc=pcts(d);
   $('#rings').innerHTML=ringSVG(pc,true);
   $('#lw').textContent=d.water+'/'+p.wg;
-  const trained=d.mins>=p.tg,resting=!!d.rest&&!trained,planned=restDays().includes(new Date().getDay())&&!d.rest&&!trained;
-  $('#lt').textContent=resting?'Ruhetag':d.mins+'/'+p.tg;
+  const trained=d.mins>=p.tg,resting=!!d.rest&&!trained,open=!d.rest&&!trained,y=day(ds(dayAt(-1)));
+  const makeup=open&&!!y.moved&&y.mins<p.tg,planned=open&&!makeup&&restDays().includes(dayAt(0).getDay());
+  const canMove=open&&!planned&&restDays().includes(dayAt(1).getDay());
+  $('#lt').textContent=resting?(d.moved?'Verlegt':'Ruhetag'):d.mins+'/'+p.tg;
   $('#lt-l').textContent=resting?'Training':'Min. Training';
   $('#ls').textContent=d.steps.toLocaleString('de-DE');
   const closed=pc.filter(x=>x>=1).length;
   $('#done-msg').textContent=closed===3?'Alle drei Ringe geschlossen. Stark!':closed?closed+' von 3 Ringen geschlossen':'';
-  $('#rings').setAttribute('aria-label',`Wasser ${d.water} von ${p.wg} Gläsern, Training ${resting?'Ruhetag':d.mins+' von '+p.tg+' Minuten'}, ${d.steps} von ${p.sg} Schritten`);
+  $('#rings').setAttribute('aria-label',`Wasser ${d.water} von ${p.wg} Gläsern, Training ${resting?(d.moved?'auf morgen verschoben':'Ruhetag'):d.mins+' von '+p.tg+' Minuten'}, ${d.steps} von ${p.sg} Schritten`);
   $('#glasses').innerHTML=Array.from({length:Math.max(p.wg,d.water)},(_,i)=>`<button class="glass${i<d.water?' empty':''}" data-g="${i}" aria-label="Glas ${i+1} ${i<d.water?'ausgetrunken':'voll'}">${GLASS}</button>`).join('');
-  $('#t-sub').textContent=resting||planned?'Heute ist Ruhetag':'Ziel: '+p.tg+' Minuten';
-  $('#t-list').innerHTML=d.done.length?d.done.map(id=>{const w=WO.find(o=>o.id===id);return w?'✓ '+esc(w.n)+' ('+wMin(w)+' Min.)':''}).join('<br>'):resting||planned?'':'Heute noch kein Workout.';
-  if(resting||planned)$('#t-list').insertAdjacentHTML('beforeend',(d.done.length?'<br>':'')+(resting?'✓ Ruhetag bestätigt. Erholung gehört zum Training.':'Für heute ist Erholung geplant. Bestätige den Ruhetag, dann schließt sich dein Trainingsring.'));
-  const rb=$('#t-rest');rb.textContent=d.rest?'Ruhetag zurücknehmen':planned?'Ruhetag bestätigen':'Heute Ruhetag';
+  $('#t-sub').textContent=resting&&d.moved?'Auf morgen verschoben':resting||planned?'Heute ist Ruhetag':makeup?'Nachholtag, Ziel: '+p.tg+' Minuten':'Ziel: '+p.tg+' Minuten';
+  $('#t-list').innerHTML=d.done.length?d.done.map(id=>{const w=WO.find(o=>o.id===id);return w?'✓ '+esc(w.n)+' ('+wMin(w)+' Min.)':''}).join('<br>'):resting||planned||makeup?'':'Heute noch kein Workout.';
+  if(resting||planned||makeup)$('#t-list').insertAdjacentHTML('beforeend',(d.done.length?'<br>':'')+(resting&&d.moved?'✓ Getauscht: Heute ist Ruhetag, morgen holst du das Training nach.':resting?'✓ Ruhetag bestätigt. Erholung gehört zum Training.':makeup?'Heute holst du das Training von gestern nach. Der geplante Ruhetag war schon gestern.':'Für heute ist Erholung geplant. Bestätige den Ruhetag, dann schließt sich dein Trainingsring.'));
+  const rb=$('#t-rest');rb.textContent=d.moved?'Verschieben zurücknehmen':d.rest?'Ruhetag zurücknehmen':planned?'Ruhetag bestätigen':'Heute Ruhetag';
+  $('#t-move').classList.toggle('hide',!canMove);
   rb.classList.toggle('hide',trained&&!d.rest);rb.classList.toggle('pri',planned);$('#t-go').classList.toggle('pri',!planned&&!resting);
   const si=$('#steps');if(document.activeElement!==si)si.value=d.steps||'';
   const now=new Date();
   let html='';
-  for(let i=6;i>=0;i--){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);const x=day(ds(t));html+=`<div><svg viewBox="0 0 200 200" aria-hidden="true">${ringSVG(pcts(x),false)}</svg>${i?WD[t.getDay()]:'Heute'}${x.rest&&x.mins<p.tg?'<small>Ruhe</small>':''}</div>`}
+  for(let i=6;i>=0;i--){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);const x=day(ds(t));html+=`<div><svg viewBox="0 0 200 200" aria-hidden="true">${ringSVG(pcts(x),false)}</svg>${i?WD[t.getDay()]:'Heute'}${x.rest&&x.mins<p.tg?'<small>'+(x.moved?'verlegt':'Ruhe')+'</small>':''}</div>`}
   $('#week').innerHTML=html;
   let st=0;for(let i=0;i<400;i++){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);if(pcts(day(ds(t))).every(x=>x>=1))st++;else if(i>0)break}
   $('#streak').textContent=st?st+(st===1?' Tag':' Tage')+' in Folge alle Ringe geschlossen':'Schließ heute alle drei Ringe und starte deine Serie.';
@@ -1721,7 +1726,8 @@ document.addEventListener('click',e=>{
   if(b.dataset.chart){chartF=b.dataset.chart;renderChips();drawChart();if(b.classList.contains('av-card'))$('#chart').scrollIntoView({behavior:'smooth',block:'center'})}
   if(b.dataset.g!=null){const i=+b.dataset.g;setDay(d=>{d.water=i<d.water?i:i+1})}
 });
-$('#t-rest').onclick=()=>setDay(d=>{if(d.rest)delete d.rest;else d.rest=true});
+$('#t-rest').onclick=()=>setDay(d=>{if(d.rest){delete d.rest;delete d.moved}else d.rest=true});
+$('#t-move').onclick=()=>setDay(d=>{d.rest=true;d.moved=true});
 $('#w-plus').onclick=()=>setDay(d=>{d.water++});
 $('#w-minus').onclick=()=>setDay(d=>{d.water=Math.max(0,d.water-1)});
 $('#s-add').onclick=()=>setDay(d=>{d.steps+=1000});
