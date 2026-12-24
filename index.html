@@ -872,7 +872,8 @@ function avPath(G,av=AV,mode='front'){
     sil.push(hp([...HEADF,...HEADF.slice(1,-1).reverse().map(([a,b])=>[-a,b])],rx),...[-1,1].map(k=>ell(hx+k*rx*.97,hy+ry*.06,rx*.17,ry*.21)));
     if(G.W)sil.unshift(hair.match(/ d="([^"]+)"/)[1]);
   }
-  return{body,arm,head,face,s,P,sil,bodyNF:bodyNF||body};
+  const trunk=sd?body:sp(frontParts(G).trunk),limbs=sd?arm:(()=>{const fp=frontParts(G);return[...fp.arms,...fp.fingers].map(sp).join('')})();
+  return{body,arm,head,face,s,P,sil,bodyNF:bodyNF||body,trunk,limbs};
 }
 /* fine lines for collar bones, chest, shoulders, navel, groin, knees, fingers and toes */
 function avDetail(G,P,mode='front'){
@@ -1138,6 +1139,13 @@ function avImage(G,B,sd){
   const url=avRelief(avLayers(G,B,sd),{...AVGL,a0:AVGL.a0+.14*G.fat,ag:AVGL.ag-.4*G.fat,k,def:G.def,groove:.85,gain:1,top:B.P([0,0])[1],bot:B.P([0,G.H])[1]});
   AVR={key,url};return url;
 }
+/* boxer shorts over the glass body: waistband a little below the navel, legs cut at mid thigh */
+function avShorts(G,B,sd){
+  const P=B.P,yt=P([0,G.y(.44)])[1],yc=P([0,G.y(.595)])[1],wb=(yc-yt)*.11,f1=v=>v.toFixed(1);
+  return`<defs><mask id="avsm" maskUnits="userSpaceOnUse" x="0" y="0" width="300" height="370"><rect x="0" y="${f1(yt)}" width="300" height="${f1(yc-yt)}" fill="#000"/><g clip-path="url(#avsc)"><rect x="0" y="${f1(yt)}" width="300" height="${f1(yc-yt)}" fill="#fff"/></g><path d="${B.limbs}" fill="#000"/></mask><clipPath id="avsc"><path d="${B.trunk}"/></clipPath>
+<linearGradient id="avsg" x1="0" x2="1"><stop offset="0" stop-color="#2a4552"/><stop offset=".3" stop-color="#14232c"/><stop offset=".7" stop-color="#14232c"/><stop offset="1" stop-color="#2a4552"/></linearGradient></defs>
+<g mask="url(#avsm)"><rect x="${sd?90:60}" y="${f1(yt)}" width="${sd?120:180}" height="${f1(yc-yt)}" fill="url(#avsg)"/><rect x="0" y="${f1(yt)}" width="300" height="${f1(wb)}" fill="#3b6676" opacity=".9"/><rect x="0" y="${f1(yc-wb*.45)}" width="300" height="${f1(wb*.45)}" fill="#2e5361" opacity=".8"/><path d="${B.trunk}" fill="none" stroke="#bdeefa" stroke-opacity=".3" stroke-width="9" filter="url(#avrim)"/><path d="${B.trunk}" fill="none" stroke="#9fe3f2" stroke-opacity=".45" stroke-width="1"/>${sd?'':`<path d="M${f1(B.P([0,0])[0])} ${f1(yt+wb)}V${f1(P([0,G.y(LM.crotch)])[1]-2)}" stroke="#5f93a3" stroke-opacity=".5" stroke-width=".7" fill="none"/>`}</g>`;
+}
 function renderAvatar(){
   const ks=mkeys(),svg=$('#avatar'),n=ks.length,T=avT(),sd=AVS.view==='side',mode=sd?'side':'front';
   const gs=derive(dims('start')),gn=derive(dims(T)),A=avPath(gs,AV,mode),B=avPath(gn,AV,mode),G=gn,P=B.P,cur=f=>valAt(f,T);
@@ -1148,6 +1156,8 @@ function renderAvatar(){
   s+=`<g filter="url(#avglow)" fill="#58c4dc" opacity=".28">${clip}</g>`;
   const glass=d=>`<path d="${d}" fill="url(#avg)"/><g clip-path="url(#avclip)"><path d="${d}" fill="none" stroke="#effcff" stroke-opacity=".6" stroke-width="10" filter="url(#avrim)"/><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.4" transform="translate(2.6 0)" filter="url(#avhi)"/></g><path d="${d}" fill="none" stroke="#f2fdff" stroke-opacity=".7" stroke-width=".6" stroke-linejoin="round"/>`;
   s+=`<image href="${avImage(G,B,sd)}" x="0" y="6" width="300" height="356"/>`;
+  s+=`<g clip-path="url(#avclip)"><path d="${B.body}${sd?B.arm:''}" fill="#d8f2f8" fill-opacity="${(.04+.22*G.fat).toFixed(3)}"/><path d="${B.body}${sd?B.arm:''}" fill="none" stroke="#e8fbff" stroke-opacity="${(.06+.25*G.fat).toFixed(3)}" stroke-width="${(4+6*G.fat).toFixed(1)}" filter="url(#avhi)"/></g>`;
+  s+=avShorts(G,B,sd);
   /* side view keeps the leader labels, the front view gets cards */
   if(sd){
     const anchor=f=>{const[yy,x]=spotSide(G,f);return P([x,G.y(yy)])};
@@ -1422,7 +1432,7 @@ function loadAnny(){
   if(!annyP)annyP=fetch('anny-body.bin').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(buf=>{
     const n=new DataView(buf).getUint32(0,true),J=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n))),o=4+n;
     const arr=(T,[off,len])=>new T(buf,o+off,len);
-    ANNY={faces:arr(Uint16Array,J.faces),sex:{}};
+    ANNY={faces:arr(Uint16Array,J.faces),part:J.part?arr(Uint8Array,J.part):null,sex:{}};
     for(const k in J.sex){const s=J.sex[k],sh={};for(const nm in s.shapes){const x=s.shapes[nm];sh[nm]={idx:arr(Uint16Array,x.idx),d:arr(Int8Array,x.d),sc:x.sc,dm:x.dm}}
       ANNY.sex[k]={base:arr(Int16Array,s.base),meas:s.meas,shapes:sh}}
     return ANNY}).catch(e=>{annyP=null;throw e});
@@ -1478,12 +1488,34 @@ function annyWarp(img,geo,H,TW,sil){
   if(!window.NOFADE){ox.globalCompositeOperation='destination-in';ox.imageSmoothingEnabled=true;ox.drawImage(sm,0,0,W,Hh);ox.drawImage(sm,0,0,W,Hh);ox.globalCompositeOperation='source-over';}
   return out;
 }
+/* boxer shorts: the hip and thigh part of the skin, lifted a few millimetres, cut straight at waistband and legs */
+function annyShorts(TH,geo,H,fat=0){
+  const p=geo.attributes.position.array,nn=geo.attributes.normal.array,ix=ANNY.faces,pt=ANNY.part,top=H*.575,cut=H*.405,f=[];
+  for(let t=0;t<ix.length;t+=3){let ok=true;for(let j=0;j<3;j++){const v=ix[t+j],y=p[v*3+1];if((pt&&pt[v]===3)||y>top+3||y<cut-3){ok=false;break}}if(ok)f.push(ix[t],ix[t+1],ix[t+2])}
+  const pos=new Float32Array(p.length);for(let i=0;i<p.length;i++)pos[i]=p[i]+nn[i]*(.6+.9*fat);
+  const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(pos,3));g.setAttribute('normal',new TH.BufferAttribute(nn,3));g.setIndex(f);
+  const mat=new TH.ShaderMaterial({uniforms:{top:{value:top},cut:{value:cut}},
+    vertexShader:'varying vec3 vN;varying vec3 vV;varying float vY;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vY=position.y;vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
+    fragmentShader:'uniform float top;uniform float cut;varying vec3 vN;varying vec3 vV;varying float vY;void main(){if(vY>top||vY<cut)discard;vec3 n=normalize(vN);float l=max(dot(n,normalize(vec3(.4,.7,.8))),0.0);float f=pow(1.0-abs(dot(n,vV)),2.0);float band=smoothstep(top-3.2,top-2.9,vY);float hem=1.0-smoothstep(cut+.5,cut+.9,vY);vec3 c=vec3(.05,.09,.12)+vec3(.10,.16,.2)*l+vec3(.25,.45,.55)*f*.6+vec3(.12,.2,.24)*(band+hem*.6);gl_FragColor=vec4(c,1.0);}'});
+  const m=new TH.Mesh(g,mat);m.renderOrder=-1;return m;
+}
+/* milky skin layer: a thin shell just outside the body, faint at the ideal figure and denser with more fat */
+function annySkin(TH,geo,fat){
+  const p=geo.attributes.position.array,nn=geo.attributes.normal.array,pos=new Float32Array(p.length),th=.25+.9*fat;
+  for(let i=0;i<p.length;i++)pos[i]=p[i]+nn[i]*th;
+  const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(pos,3));g.setAttribute('normal',new TH.BufferAttribute(nn,3));g.setIndex(geo.index);
+  const mat=new TH.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{milk:{value:.16+.55*fat}},
+    vertexShader:'varying vec3 vN;varying vec3 vV;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
+    fragmentShader:'uniform float milk;varying vec3 vN;varying vec3 vV;void main(){vec3 n=normalize(vN);float d=abs(dot(n,vV));float l=max(dot(n,normalize(vec3(.4,.8,.6))),0.0);vec3 c=mix(vec3(.55,.72,.78),vec3(.92,.98,1.0),l*.6+.2);float a=milk*(.35+.4*d+.25*(1.0-d));gl_FragColor=vec4(c,a*.55);}'});
+  const m=new TH.Mesh(g,mat);m.renderOrder=1;return m;
+}
 function bodyGroup(TH,G,mat,h,key,D){
   const grp=new TH.Group(),H=G.H,Y=f=>H-G.y(f);
   let geo=key&&SDFC[key];
   if(!geo&&D&&ANNY){geo=!key&&T3.ageo||annyGeometry(TH,D);if(key){Object.keys(SDFC).forEach(k=>{SDFC[k].dispose();delete SDFC[k]});SDFC[key]=geo}}
   if(!geo){geo=sdfGeometry(TH,bodySDF(G,reliefH(G),reliefHB(G)),h);if(key){Object.keys(SDFC).forEach(k=>{SDFC[k].dispose();delete SDFC[k]});SDFC[key]=geo}}
     const m=new TH.Mesh(geo,mat);if(key)m.userData.keep=1;grp.add(m);
+  if(D&&ANNY&&!key&&geo.userData.fit){grp.add(annySkin(TH,geo,G.fat||0));grp.add(annyShorts(TH,geo,D.H,G.fat||0))}
   return grp;
 }
 async function render3D(){
