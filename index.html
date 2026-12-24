@@ -1156,7 +1156,7 @@ function renderAvatar(){
   s+=`<g filter="url(#avglow)" fill="#58c4dc" opacity=".28">${clip}</g>`;
   const glass=d=>`<path d="${d}" fill="url(#avg)"/><g clip-path="url(#avclip)"><path d="${d}" fill="none" stroke="#effcff" stroke-opacity=".6" stroke-width="10" filter="url(#avrim)"/><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.4" transform="translate(2.6 0)" filter="url(#avhi)"/></g><path d="${d}" fill="none" stroke="#f2fdff" stroke-opacity=".7" stroke-width=".6" stroke-linejoin="round"/>`;
   s+=`<image href="${avImage(G,B,sd)}" x="0" y="6" width="300" height="356"/>`;
-  s+=`<g clip-path="url(#avclip)"><path d="${B.body}${sd?B.arm:''}" fill="#d8f2f8" fill-opacity="${(.04+.22*G.fat).toFixed(3)}"/><path d="${B.body}${sd?B.arm:''}" fill="none" stroke="#e8fbff" stroke-opacity="${(.06+.25*G.fat).toFixed(3)}" stroke-width="${(4+6*G.fat).toFixed(1)}" filter="url(#avhi)"/></g>`;
+  s+=`<g clip-path="url(#avclip)"><path d="${B.body}${sd?B.arm:''}" fill="#d8f2f8" fill-opacity="${(.015+.06*G.fat).toFixed(3)}"/></g>`;
   s+=avShorts(G,B,sd);
   /* side view keeps the leader labels, the front view gets cards */
   if(sd){
