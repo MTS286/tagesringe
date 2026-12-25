@@ -1738,7 +1738,14 @@ function xmasHat(TH,geo,H){
   const cm=new TH.Mesh(cone,red);cm.material.side=TH.DoubleSide;cm.position.y=hgt/2;g.add(cm);
   const brim=new TH.Mesh(new TH.TorusGeometry(r*1.0,1.4,12,40),white);brim.rotation.x=Math.PI/2;g.add(brim);
   const pom=new TH.Mesh(new TH.SphereGeometry(1.9,16,12),white);pom.position.set(7,hgt-7+.2,-5);g.add(pom);
-  g.scale.z=rz/rx;g.position.set(cx,H-9.2,cz-.3);g.rotation.x=-.12;return g;
+  g.scale.z=rz/rx;g.position.set(cx,H-9.2,cz-.3);g.rotation.x=-.12;
+  /* the glass head would show the hat's back fully; a depth-only head hides it, and a faint copy keeps a hint of it */
+  const out=new TH.Group();out.add(g);
+  const ix=geo.index?geo.index.array:null;if(ix){const tri=[];for(let i=0;i<ix.length;i+=3){const a=ix[i],b=ix[i+1],c=ix[i+2];if(p[a*3+1]>H-21&&p[b*3+1]>H-21&&p[c*3+1]>H-21)tri.push(a,b,c)}
+    const og=new TH.BufferGeometry();og.setAttribute('position',geo.attributes.position);og.setIndex(tri);
+    const oc=new TH.Mesh(og,new TH.MeshBasicMaterial({colorWrite:false,side:TH.FrontSide}));oc.renderOrder=-2;const ow=new TH.Group();ow.position.set(cx,H-12,cz);oc.position.set(-cx,-(H-12),-cz);ow.scale.setScalar(.88);ow.add(oc);out.add(ow);const el=new TH.Mesh(new TH.SphereGeometry(1,20,14),oc.material);el.scale.set(rx*.72,7,rz*.72);el.position.set(cx,H-12,cz);el.renderOrder=-2;out.add(el);
+    const gh=g.clone(true);gh.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=false;o.material.opacity=.22;o.material.blending=TH.CustomBlending;o.material.blendSrc=TH.SrcAlphaFactor;o.material.blendDst=TH.OneMinusSrcAlphaFactor;o.material.depthWrite=false;o.material.depthFunc=TH.GreaterDepth;o.renderOrder=-1}});out.add(gh)}
+  return out;
 }
 /* snow drift around the feet: grainy, bluish in the shade, fading softly into the dark */
 function xmasGround(TH){
