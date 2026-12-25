@@ -1326,7 +1326,7 @@ async function avModelMake(sd,key){
   const glass=annyGlass(TH,t1,t2,TW,H);glass.uniforms.relief={value:1};glass.uniforms.gain={value:1.35};
   const grp=new TH.Group();grp.add(new TH.Mesh(geo,glass));grp.add(annySkin(TH,geo,gn.fat||0));if(ANNY.part)grp.add(annyShorts(TH,geo,H,gn.fat||0));
   if(mkeys().length>1){const gs=annyGeometry(TH,dims('start'),abd),gm=new TH.Mesh(gs,new TH.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,blending:TH.AdditiveBlending,side:TH.DoubleSide,vertexShader:'varying vec3 vN;varying vec3 vV;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',fragmentShader:'varying vec3 vN;varying vec3 vV;void main(){float f=1.0-abs(dot(normalize(vN),vV));float a=smoothstep(.82,.97,f)*.55;gl_FragColor=vec4(vec3(1.0),a);}'}));gm.renderOrder=2;grp.add(gm)}
-  if(xmasOn()){grp.add(xmasHat(TH,geo,H));const sg=xmasGround(TH);sg.children[1].visible=false;grp.add(sg)}
+  if(hatOn())grp.add(xmasHat(TH,geo,H));if(xmasOn()){const sg=xmasGround(TH);sg.children[1].visible=false;grp.add(sg)}
   grp.rotation.y=sd?Math.PI/2:0;
   const s2=318/H,ox=0;grp.position.x=ox;sc.add(grp);
   sc.add(new TH.HemisphereLight(0xffffff,0x2a3a48,.6));{const dl=new TH.DirectionalLight(0xffffff,.7);dl.position.set(1,1.6,2.2);sc.add(dl)}
@@ -1726,7 +1726,11 @@ function bodyGroup(TH,G,mat,h,key,D){
   return grp;
 }
 /* Christmas season (1 Dec to 6 Jan): Santa hat on the avatar, light snow in 3D */
-function xmasOn(){const d=new Date(),m=d.getMonth();return m===11||(m===0&&d.getDate()<=6)}
+/* seasonal extras by local date: hat 1.–26.12., snow 1.–30.12., fireworks 31.12. and 1.1. */
+function seasonDay(){const d=window.AVDATE?new Date(window.AVDATE):new Date();return{m:d.getMonth(),d:d.getDate(),y:d.getFullYear()}}
+function hatOn(){const t=seasonDay();return t.m===11&&t.d<=26}
+function xmasOn(){const t=seasonDay();return t.m===11&&t.d<=30}
+function fireOn(){const t=seasonDay();return t.m===11&&t.d===31?'eve':t.m===0&&t.d===1?'ny':''}
 function xmasHat(TH,geo,H){
   const p=geo.attributes.position.array,N=p.length/3;let cx=0,cz=0,n=0,r=0;
   for(let i=0;i<N;i++)if(p[i*3+1]>H-4){cx+=p[i*3];cz+=p[i*3+2];n++}cx/=n||1;cz/=n||1;
@@ -1834,7 +1838,7 @@ async function render3D(){
   const glass=annyGlass(TH,T3.tex,T3.tex2,TW,H);glass.uniforms.gain={value:1};
   const dn=dims(avT());glass.uniforms.relief={value:1};const body=bodyGroup(TH,gn,glass,AVS.drag?2:1.1,null,dn);
   pivot.add(body);
-  if(xmasOn()&&T3.ageo){pivot.add(xmasHat(TH,T3.ageo,H));T3.gnd=xmasGround(TH);pivot.add(T3.gnd)}
+  if(hatOn()&&T3.ageo)pivot.add(xmasHat(TH,T3.ageo,H));if(xmasOn()&&T3.ageo){T3.gnd=xmasGround(TH);pivot.add(T3.gnd)}
   if(xmasOn()&&!T3.snow&&!matchMedia('(prefers-reduced-motion: reduce)').matches){T3.snow=xmasSnow(TH,H);T3.sc.add(T3.snow);const loop=t=>{if(AVS.view==='3d'&&!document.hidden){T3.snow.userData.step(t);if(T3.gnd)T3.gnd.userData.step(t);T3.draw()}requestAnimationFrame(loop)};requestAnimationFrame(loop)}
   if(mkeys().length>1){const ghost=bodyGroup(TH,gs,new TH.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.04,depthWrite:false}),1.5,JSON.stringify(dims('start')),dims('start'));ghost.renderOrder=2;pivot.add(ghost)}
   pivot.position.y=-H/2;
