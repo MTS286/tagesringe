@@ -1326,7 +1326,7 @@ async function avModelMake(sd,key){
   const glass=annyGlass(TH,t1,t2,TW,H);glass.uniforms.relief={value:1};glass.uniforms.gain={value:1.35};
   const grp=new TH.Group();grp.add(new TH.Mesh(geo,glass));grp.add(annySkin(TH,geo,gn.fat||0));if(ANNY.part)grp.add(annyShorts(TH,geo,H,gn.fat||0));
   if(mkeys().length>1){const gs=annyGeometry(TH,dims('start'),abd),gm=new TH.Mesh(gs,new TH.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,blending:TH.AdditiveBlending,side:TH.DoubleSide,vertexShader:'varying vec3 vN;varying vec3 vV;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',fragmentShader:'varying vec3 vN;varying vec3 vV;void main(){float f=1.0-abs(dot(normalize(vN),vV));float a=smoothstep(.82,.97,f)*.55;gl_FragColor=vec4(vec3(1.0),a);}'}));gm.renderOrder=2;grp.add(gm)}
-  if(xmasOn())grp.add(xmasHat(TH,geo,H));
+  if(xmasOn()){grp.add(xmasHat(TH,geo,H));const sg=xmasGround(TH);sg.children[1].visible=false;grp.add(sg)}
   grp.rotation.y=sd?Math.PI/2:0;
   const s2=318/H,ox=0;grp.position.x=ox;sc.add(grp);
   sc.add(new TH.HemisphereLight(0xffffff,0x2a3a48,.6));{const dl=new TH.DirectionalLight(0xffffff,.7);dl.position.set(1,1.6,2.2);sc.add(dl)}
@@ -1740,13 +1740,48 @@ function xmasHat(TH,geo,H){
   const pom=new TH.Mesh(new TH.SphereGeometry(1.9,16,12),white);pom.position.set(7,hgt-7+.2,-5);g.add(pom);
   g.scale.z=rz/rx;g.position.set(cx,H-9.2,cz-.3);g.rotation.x=-.12;return g;
 }
+/* snow drift around the feet: grainy, bluish in the shade, fading softly into the dark */
+function xmasGround(TH){
+  const R=46,g=new TH.CircleGeometry(R,96,0,Math.PI*2);g.rotateX(-Math.PI/2);
+  const sub=new TH.PlaneGeometry(2*R,2*R,90,90);sub.rotateX(-Math.PI/2);const pp=sub.attributes.position;
+  const nz=(x,z)=>Math.sin(x*.37+1.3)*Math.cos(z*.29)+.6*Math.sin(x*.83-z*.61+2);
+  const feet=[[-9,1.5],[9,1.5]];
+  for(let i=0;i<pp.count;i++){const x=pp.getX(i),z=pp.getZ(i),r=Math.hypot(x/1.15,z);
+    let y=7*Math.exp(-((r/24)**2))+.55*nz(x,z)*Math.exp(-((r/30)**2))-.8;
+    for(const [fx,fz] of feet){const d=Math.hypot((x-fx)/1.0,(z-fz)/2.1);y+=1.2*Math.exp(-((d/6)**2))}
+    pp.setY(i,y)}
+  sub.computeVertexNormals();
+  const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d'),im=x.createImageData(256,256);
+  for(let i=0;i<256*256;i++){const v=215+Math.random()*40;im.data[i*4]=v-8;im.data[i*4+1]=v-2;im.data[i*4+2]=v+6;im.data[i*4+3]=255}
+  x.putImageData(im,0,0);const tex=new TH.CanvasTexture(c);tex.wrapS=tex.wrapT=TH.RepeatWrapping;tex.repeat.set(6,6);
+  const m=new TH.ShaderMaterial({transparent:true,uniforms:{map:{value:tex},R:{value:R}},
+    vertexShader:'varying vec3 vN;varying vec3 vP;varying vec2 vU;void main(){vP=position;vU=uv*6.0;vN=normalize(normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:'uniform sampler2D map;uniform float R;varying vec3 vN;varying vec3 vP;varying vec2 vU;void main(){vec3 n=normalize(vN);vec3 L=normalize(vec3(.4,1.0,.8));float l=max(dot(n,L),0.0);vec3 shade=mix(vec3(.55,.66,.78),vec3(.97,.99,1.0),smoothstep(.35,.95,l));vec3 col=shade;float an=atan(vP.z,vP.x);float r=length(vP.xz*vec2(1.0/1.15,1.0))/R*(1.0+.07*sin(an*5.0+1.0)+.05*sin(an*9.0-2.0));float a=1.0-smoothstep(.25,.95,r);gl_FragColor=vec4(col,a*a*.95);}'});
+  const mesh=new TH.Mesh(sub,m);mesh.renderOrder=-2;
+  /* glitter: tiny static sparkles lying on the surface */
+  const n=260,pos=new Float32Array(n*3),ph=new Float32Array(n);
+  for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*30,X=Math.cos(a)*r*1.15,Z=Math.sin(a)*r;let y=7*Math.exp(-((r/24)**2))+.55*nz(X,Z)*Math.exp(-((r/30)**2))-.8+.15;for(const [fx,fz] of feet){const d=Math.hypot(X-fx,(Z-fz)/2.1);y+=1.2*Math.exp(-((d/6)**2))}pos.set([X,y,Z],i*3);ph[i]=Math.random()*6.28}
+  const sg=new TH.BufferGeometry();sg.setAttribute('position',new TH.BufferAttribute(pos,3));sg.setAttribute('ph',new TH.BufferAttribute(ph,1));
+  const sm=new TH.ShaderMaterial({transparent:true,depthWrite:false,blending:TH.AdditiveBlending,uniforms:{t:{value:0}},
+    vertexShader:'attribute float ph;uniform float t;varying float vA;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vA=pow(.5+.5*sin(t*1.7+ph*3.0),6.0);gl_PointSize=(2.0+3.0*vA)*300.0/-mv.z;gl_Position=projectionMatrix*mv;}',
+    fragmentShader:'varying float vA;void main(){vec2 d=gl_PointCoord-.5;float s=max(1.0-length(d)*2.0,0.0);float cross=max(1.0-abs(d.x)*14.0,0.0)*max(1.0-abs(d.y)*2.0,0.0)+max(1.0-abs(d.y)*14.0,0.0)*max(1.0-abs(d.x)*2.0,0.0);gl_FragColor=vec4(vec3(1.0),(s*s+cross*.6)*vA);}'});
+  const gl=new TH.Points(sg,sm);
+  const grp=new TH.Group();grp.add(mesh);grp.add(gl);grp.userData.step=t=>{sm.uniforms.t.value=t*.001};
+  return grp;
+}
+/* falling snow: flakes of different sizes; near flakes are larger, softer and faster (depth), all drift and flutter */
 function xmasSnow(TH,H){
-  const n=320,pos=new Float32Array(n*3),sp=new Float32Array(n);
-  for(let i=0;i<n;i++){pos[i*3]=(Math.random()-.5)*130;pos[i*3+1]=Math.random()*(H+40)-H/2-10;pos[i*3+2]=(Math.random()-.5)*80;sp[i]=.04+Math.random()*.06}
-  const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(pos,3));
-  const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d'),gr=x.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.5,'rgba(255,255,255,.6)');gr.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=gr;x.fillRect(0,0,32,32);
-  const pts=new TH.Points(g,new TH.PointsMaterial({size:1.6,map:new TH.CanvasTexture(c),transparent:true,depthWrite:false,opacity:.85}));
-  pts.userData.step=t=>{for(let i=0;i<n;i++){pos[i*3+1]-=sp[i]*1.6;pos[i*3]+=Math.sin(t*.001+i)*.03;if(pos[i*3+1]<-H/2-12)pos[i*3+1]=H/2+28}g.attributes.position.needsUpdate=true};
+  const n=900,pos=new Float32Array(n*3),sz=new Float32Array(n),ph=new Float32Array(n),sp=new Float32Array(n);
+  for(let i=0;i<n;i++){const d=Math.random();pos[i*3]=(Math.random()-.5)*170;pos[i*3+1]=Math.random()*(H+60)-H/2-20;pos[i*3+2]=-70+d*130;sz[i]=.5+Math.pow(Math.random(),2.2)*2.6;ph[i]=Math.random()*6.28;sp[i]=(.035+.02*sz[i])*(.8+Math.random()*.4)}
+  const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(pos,3));g.setAttribute('sz',new TH.BufferAttribute(sz,1));g.setAttribute('ph',new TH.BufferAttribute(ph,1));
+  const m=new TH.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{},
+    vertexShader:'attribute float sz;attribute float ph;varying float vB;varying float vA;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);float z=-mv.z;gl_PointSize=sz*1500.0/z;vB=clamp((sz-1.2)/2.0,0.0,1.0);vA=clamp(1.6-z/420.0,.35,1.0)*(.55+.45*sin(ph));gl_Position=projectionMatrix*mv;}',
+    fragmentShader:'varying float vB;varying float vA;void main(){float r=length(gl_PointCoord-.5)*2.0;float e=mix(.55,.05,vB);float a=1.0-smoothstep(e,1.0,r);gl_FragColor=vec4(.92,.97,1.0,a*vA*mix(.95,.55,vB));}'});
+  const pts=new TH.Points(g,m);let last=0;
+  pts.userData.step=t=>{const dt=last?Math.min(3,(t-last)/16.7):1;last=t;const w=Math.sin(t*.00023)*.05;
+    for(let i=0;i<n;i++){pos[i*3+1]-=sp[i]*dt;pos[i*3]+=(Math.sin(t*.0011*(1+sz[i]*.2)+ph[i])*.035+w)*dt;pos[i*3+2]+=Math.cos(t*.0009+ph[i]*1.7)*.02*dt;
+      if(pos[i*3+1]<-H/2-14){pos[i*3+1]=H/2+38;pos[i*3]=(Math.random()-.5)*170}}
+    g.attributes.position.needsUpdate=true};
   return pts;
 }
 function annyGlass(TH,tex,tex2,TW,H){
@@ -1792,8 +1827,8 @@ async function render3D(){
   const glass=annyGlass(TH,T3.tex,T3.tex2,TW,H);glass.uniforms.gain={value:1};
   const dn=dims(avT());glass.uniforms.relief={value:1};const body=bodyGroup(TH,gn,glass,AVS.drag?2:1.1,null,dn);
   pivot.add(body);
-  if(xmasOn()&&T3.ageo)pivot.add(xmasHat(TH,T3.ageo,H));
-  if(xmasOn()&&!T3.snow&&!matchMedia('(prefers-reduced-motion: reduce)').matches){T3.snow=xmasSnow(TH,H);T3.sc.add(T3.snow);const loop=t=>{if(AVS.view==='3d'&&!document.hidden){T3.snow.userData.step(t);T3.draw()}requestAnimationFrame(loop)};requestAnimationFrame(loop)}
+  if(xmasOn()&&T3.ageo){pivot.add(xmasHat(TH,T3.ageo,H));T3.gnd=xmasGround(TH);pivot.add(T3.gnd)}
+  if(xmasOn()&&!T3.snow&&!matchMedia('(prefers-reduced-motion: reduce)').matches){T3.snow=xmasSnow(TH,H);T3.sc.add(T3.snow);const loop=t=>{if(AVS.view==='3d'&&!document.hidden){T3.snow.userData.step(t);if(T3.gnd)T3.gnd.userData.step(t);T3.draw()}requestAnimationFrame(loop)};requestAnimationFrame(loop)}
   if(mkeys().length>1){const ghost=bodyGroup(TH,gs,new TH.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.04,depthWrite:false}),1.5,JSON.stringify(dims('start')),dims('start'));ghost.renderOrder=2;pivot.add(ghost)}
   pivot.position.y=-H/2;
   cam.position.set(0,H*.02,H*2.55);cam.lookAt(0,0,0);
