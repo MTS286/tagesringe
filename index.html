@@ -104,7 +104,7 @@ section.box h2 small{font-size:13px;color:var(--mute)}
   <section class="box">
     <h2>Training <small id="t-sub">Ziel: 15 Minuten</small></h2>
     <div id="t-list" style="font-size:15px;color:var(--mute)">Heute noch kein Workout.</div>
-    <div class="row"><button id="t-move" class="hide">Auf morgen verschieben</button><button id="t-rest">Heute Ruhetag</button><button class="pri" id="t-go" data-go="training">Workout auswählen</button></div>
+    <div class="row"><button id="t-move" class="hide">Auf morgen verschieben</button><button id="t-rest" class="hide">Ruhetag bestätigen</button><button id="t-plan" data-go="training">Wochenplan</button><button class="pri" id="t-go" data-go="training">Workout auswählen</button></div>
   </section>
 
   <section class="box">
@@ -128,20 +128,33 @@ section.box h2 small{font-size:13px;color:var(--mute)}
 .wo p{margin:0;color:var(--mute);font-size:14px}
 .wo .ex{grid-column:1/-1;font-size:13px;color:var(--mute)}
 .wo button{grid-column:1/-1;justify-self:start;border-color:var(--t);color:var(--t);margin-top:6px}
+#wo-box{scroll-margin-top:100px}
 .intro{color:var(--mute);margin:18px 0 0;font-size:15px}
 .plan{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.plan button{padding:6px 0;min-height:52px;font-size:14px;line-height:1.25}
+.plan button{padding:6px 0;min-height:52px;font-size:14px;line-height:1.25;border-radius:12px}
 .plan button small{display:block;font-size:10px;color:var(--mute)}
 .plan button[aria-pressed=true]{border-color:var(--t);color:var(--t)}
 .plan button[aria-pressed=true] small{color:var(--t)}
+.plan button:disabled{cursor:default}
+.plan button.past{opacity:.45}
+.plan button.now{box-shadow:inset 0 0 0 1px currentColor}
+.plan-h{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 8px;font-size:15px}
+.plan-h span{font-size:13px;color:var(--mute)}
+@media(max-width:350px){.plan button small{font-size:9px}}
 </style>
 <main class="wrap hide" id="tab-training">
-  <p class="intro">Alle Workouts ohne Geräte, 40 Sekunden Übung und 20 Sekunden Pause. Ein Stuhl und etwas Platz reichen.</p>
+  <section class="box" style="border-top:0;margin-top:0">
+    <h2>Wochenplan <small>Tippe einen Tag an, um zwischen Training und Ruhe zu wechseln</small></h2>
+    <div class="plan-h">Diese Woche <span id="plan-d0"></span></div>
+    <div class="plan" id="plan0"></div>
+    <div class="plan-h">Nächste Woche <span id="plan-d1"></span></div>
+    <div class="plan" id="plan1"></div>
+    <p class="note">Am Montag wird die nächste Woche zur aktuellen, und die neue nächste Woche übernimmt erst einmal dieselben Tage. An einem Ruhetag bestätigst du unter „Heute“ deine Erholung, dann schließt sich der Trainingsring. Schaffst du ein Training vor einem Ruhetag nicht, kannst du es dort auf morgen verschieben.</p>
+  </section>
+  <section class="box" id="wo-box">
+    <h2>Workouts</h2>
+  <p class="intro" style="margin-top:0">Alle Workouts ohne Geräte, 40 Sekunden Übung und 20 Sekunden Pause. Ein Stuhl und etwas Platz reichen.</p>
   <div class="wo" id="workouts"></div>
-  <section class="box">
-    <h2>Geplante Ruhetage <small>Tippe die Tage an, an denen du nicht trainierst</small></h2>
-    <div class="plan" id="plan"></div>
-    <p class="note">An einem Ruhetag bestätigst du unter „Heute“ deine Erholung, dann schließt sich der Trainingsring. Wasser und Schritte zählen weiter wie sonst. Schaffst du ein Training vor einem Ruhetag nicht, kannst du es unter „Heute“ auf morgen verschieben.</p>
   </section>
 </main>
 
@@ -411,11 +424,18 @@ function persist(kind,key){
 function setStatus(t){$('#status').textContent=t}
 
 function day(k=today()){return S.days[k]||{water:0,steps:0,mins:0,done:[]}}
-/* Ruhetage: profile.rd = geplante Wochentage (0 = So … 6 = Sa), days[k].rest = an diesem Tag bestätigt. days[k].moved = Training auf den Folgetag
-   verschoben, der dafür kein Ruhetag mehr ist. Alle Felder sind optional.
-   Nur die Bestätigung schließt den Ring, deshalb ändert ein neuer Plan keine vergangenen Tage. */
+/* Wochenplan: profile.wp = {Montag der Woche: [Ruhetage als Wochentag, 0 = So … 6 = Sa]}. Eine Woche ohne eigenen Eintrag übernimmt
+   den letzten davor, so rutscht der Plan am Montag von selbst weiter. profile.rd ist der frühere feste Plan und gilt, solange es keinen Eintrag gibt.
+   days[k].rest = Ruhetag bestätigt (nur das schließt den Ring), days[k].moved = Training auf den Folgetag verschoben, der dafür kein Ruhetag
+   mehr ist. Verschieben ändert den Plan nicht und wird deshalb nicht in die nächste Woche übernommen. Alle Felder sind optional. */
 const WD=['So','Mo','Di','Mi','Do','Fr','Sa'];
-const restDays=()=>Array.isArray(S.profile.rd)?S.profile.rd:[];
+const mondayOf=t=>new Date(t.getFullYear(),t.getMonth(),t.getDate()-(t.getDay()+6)%7);
+function weekPlan(t){
+  const p=S.profile,wp=p.wp||{},m=ds(mondayOf(t)),k=Object.keys(wp).filter(x=>x<=m).sort().pop();
+  return(k?wp[k]:p.rd)||[];
+}
+const isMakeup=t=>{const y=day(ds(new Date(t.getFullYear(),t.getMonth(),t.getDate()-1)));return!!y.moved&&y.mins<S.profile.tg};
+const isRestDay=t=>!!day(ds(t)).rest||!isMakeup(t)&&weekPlan(t).includes(t.getDay());
 const dayAt=off=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate()+off)};
 function pcts(d){const p=S.profile;return[Math.min(d.water/p.wg,1),d.rest?1:Math.min(d.mins/p.tg,1),Math.min(d.steps/p.sg,1)]}
 
@@ -425,13 +445,16 @@ function ringSVG(p,big){
 }
 const GLASS=`<svg viewBox="0 0 30 46" aria-hidden="true"><defs><clipPath id="gc"><path d="M3.5 3 H26.5 L23.6 42.2 Q23.4 44 21.6 44 H8.4 Q6.6 44 6.4 42.2 Z"/></clipPath></defs><g clip-path="url(#gc)"><rect class="wt" x="0" y="12" width="30" height="34" fill="var(--w)" fill-opacity=".85"/><path class="wt" d="M0 12 Q7.5 9.5 15 12 T30 12 V14 H0Z" fill="var(--w)"/></g><path class="rim" d="M3.5 3 H26.5 L23.6 42.2 Q23.4 44 21.6 44 H8.4 Q6.6 44 6.4 42.2 Z" fill="none" stroke="var(--w)" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
 
+/* Bleibt die App über Mitternacht offen, beim Zurückkehren auf den neuen Tag (und die neue Woche) umstellen */
+let shownDay='';
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&shownDay&&shownDay!==today())renderToday()});
 function renderToday(){
   const d=day(),p=S.profile,pc=pcts(d);
   $('#rings').innerHTML=ringSVG(pc,true);
   $('#lw').textContent=d.water+'/'+p.wg;
-  const trained=d.mins>=p.tg,resting=!!d.rest&&!trained,open=!d.rest&&!trained,y=day(ds(dayAt(-1)));
-  const makeup=open&&!!y.moved&&y.mins<p.tg,planned=open&&!makeup&&restDays().includes(dayAt(0).getDay());
-  const canMove=open&&!planned&&restDays().includes(dayAt(1).getDay());
+  const trained=d.mins>=p.tg,resting=!!d.rest&&!trained,open=!d.rest&&!trained;
+  const makeup=open&&isMakeup(dayAt(0)),planned=open&&isRestDay(dayAt(0));
+  const canMove=open&&!planned&&isRestDay(dayAt(1));
   $('#lt').textContent=resting?(d.moved?'Verlegt':'Ruhetag'):d.mins+'/'+p.tg;
   $('#lt-l').textContent=resting?'Training':'Min. Training';
   $('#ls').textContent=d.steps.toLocaleString('de-DE');
@@ -442,9 +465,10 @@ function renderToday(){
   $('#t-sub').textContent=resting&&d.moved?'Auf morgen verschoben':resting||planned?'Heute ist Ruhetag':makeup?'Nachholtag, Ziel: '+p.tg+' Minuten':'Ziel: '+p.tg+' Minuten';
   $('#t-list').innerHTML=d.done.length?d.done.map(id=>{const w=WO.find(o=>o.id===id);return w?'✓ '+esc(w.n)+' ('+wMin(w)+' Min.)':''}).join('<br>'):resting||planned||makeup?'':'Heute noch kein Workout.';
   if(resting||planned||makeup)$('#t-list').insertAdjacentHTML('beforeend',(d.done.length?'<br>':'')+(resting&&d.moved?'✓ Getauscht: Heute ist Ruhetag, morgen holst du das Training nach.':resting?'✓ Ruhetag bestätigt. Erholung gehört zum Training.':makeup?'Heute holst du das Training von gestern nach. Der geplante Ruhetag war schon gestern.':'Für heute ist Erholung geplant. Bestätige den Ruhetag, dann schließt sich dein Trainingsring.'));
-  const rb=$('#t-rest');rb.textContent=d.moved?'Verschieben zurücknehmen':d.rest?'Ruhetag zurücknehmen':planned?'Ruhetag bestätigen':'Heute Ruhetag';
+  const rb=$('#t-rest');rb.textContent=d.moved?'Verschieben zurücknehmen':d.rest?'Ruhetag zurücknehmen':'Ruhetag bestätigen';
   $('#t-move').classList.toggle('hide',!canMove);
-  rb.classList.toggle('hide',trained&&!d.rest);rb.classList.toggle('pri',planned);$('#t-go').classList.toggle('pri',!planned&&!resting);
+  $('#t-plan').classList.toggle('hide',!open||planned);
+  rb.classList.toggle('hide',!planned&&!d.rest);rb.classList.toggle('pri',planned);$('#t-go').classList.toggle('pri',!planned&&!resting);
   const si=$('#steps');if(document.activeElement!==si)si.value=d.steps||'';
   const now=new Date();
   let html='';
@@ -453,18 +477,28 @@ function renderToday(){
   let st=0;for(let i=0;i<400;i++){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);if(pcts(day(ds(t))).every(x=>x>=1))st++;else if(i>0)break}
   $('#streak').textContent=st?st+(st===1?' Tag':' Tage')+' in Folge alle Ringe geschlossen':'Schließ heute alle drei Ringe und starte deine Serie.';
   $('#hello').textContent=p.nm?'Hallo '+p.nm:'Meine Tagesringe';
+  renderPlan();shownDay=today();
   $('#today-label').textContent=now.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
 }
 function setDay(fn){if(!ready)return;const k=today(),d={...day(k),done:[...day(k).done]};fn(d);S.days[k]=d;renderToday();persist('days',k)}
 
 function renderPlan(){
-  const rd=restDays();
-  $('#plan').innerHTML=[1,2,3,4,5,6,0].map(n=>`<button data-rd="${n}" aria-pressed="${rd.includes(n)}">${WD[n]}<small>${rd.includes(n)?'Ruhe':'Sport'}</small></button>`).join('');
+  const m=mondayOf(new Date()),at=n=>new Date(m.getFullYear(),m.getMonth(),m.getDate()+n),f=t=>t.toLocaleDateString('de-DE',{day:'numeric',month:'short'}),now=today();
+  [0,1].forEach(w=>{
+    $('#plan-d'+w).textContent=f(at(w*7))+' bis '+f(at(w*7+6));
+    $('#plan'+w).innerHTML=Array.from({length:7},(_,i)=>{
+      const t=at(w*7+i),k=ds(t),rest=isRestDay(t),what=rest?'Ruhe':'Training';
+      /* vergangene, schon bestätigte und durch Verschieben belegte Tage stehen fest */
+      const fixed=k<now||!!day(k).rest||isMakeup(t);
+      return`<button data-plan="${k}" class="${k<now?'past':k===now?'now':''}" aria-pressed="${rest}" aria-label="${t.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}: ${what}"${fixed?' disabled':''}>${WD[t.getDay()]}<small>${what}</small></button>`;
+    }).join('');
+  });
 }
-function toggleRestDay(n){
-  if(!ready)return;
-  const rd=restDays();S.profile.rd=rd.includes(n)?rd.filter(x=>x!==n):[...rd,n].sort();
-  persist('profile');renderPlan();renderToday();$(`#plan [data-rd="${n}"]`).focus();
+function togglePlan(k){
+  if(!ready||k<today())return;
+  const [y,m,d]=k.split('-').map(Number),t=new Date(y,m-1,d),n=t.getDay(),rd=weekPlan(t);
+  S.profile.wp={...S.profile.wp,[ds(mondayOf(t))]:rd.includes(n)?rd.filter(x=>x!==n):[...rd,n].sort()};
+  persist('profile');renderToday();$(`[data-plan="${k}"]`).focus();
 }
 
 const wMin=w=>w.r*w.x.length;
@@ -1706,7 +1740,7 @@ function fillProfile(){
   $('#p-nm').value=p.nm||'';$('#p-sex').value=p.sex==='w'?'w':'m';$('#p-age').value=p.age??'';$('#p-h').value=p.h??'';$('#p-ib').value=p.ib??'';$('#p-sch').value=p.sch??'';$('#p-hg').value=p.hg??'';$('#p-kn').value=p.kn??'';$('#p-goal').value=p.goal??'';
   $('#p-wg').value=p.wg;$('#p-tg').value=p.tg;$('#p-sg').value=p.sg;
 }
-function renderAll(){renderToday();renderPlan();renderBody();fillProfile()}
+function renderAll(){renderToday();renderBody();fillProfile()}
 
 /* Tabs */
 function show(t){
@@ -1718,7 +1752,8 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.tab)show(b.dataset.tab);
   if(b.dataset.go)show(b.dataset.go);
-  if(b.dataset.rd!=null)toggleRestDay(+b.dataset.rd);
+  if(b.id==='t-go')$('#wo-box').scrollIntoView();
+  if(b.dataset.plan)togglePlan(b.dataset.plan);
   if(b.dataset.start)startWO(b.dataset.start);
   if(b.id==='v2d')setView('2d');
   if(b.id==='vside')setView('side');
