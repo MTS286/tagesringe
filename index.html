@@ -230,7 +230,7 @@ section.box h2 small{font-size:13px;color:var(--mute)}
 
 <style>
 .body-hero{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;padding-top:18px}
-#avatar{width:100%;max-width:420px;height:auto}
+#avatar{width:100%;max-width:420px;height:auto;overflow:visible}
 #avatar text{font:300 10px Lexend,system-ui,sans-serif;fill:var(--mute)}
 #avatar text.d{font-weight:500;fill:var(--ink)}
 #avatar text.d.down{fill:var(--good)}
@@ -1312,7 +1312,7 @@ async function avModelMake(sd,key){
   if(AVM.busy){AVM.next=[sd,key];return}AVM.busy=key;
   try{await loadThree();await loadAnny()}catch(e){AVM.busy=null;AVM.off=1;return}
   try{
-  const TH=window.THREE,dn=dims(avT()),gn=derive(dn),H=gn.H,TW=300*H/356,k=3,Wp=300*k,Hp=356*k;
+  const TH=window.THREE,dn=dims(avT()),gn=derive(dn),H=gn.H,TW=300*H/356,k=3,Wp=300*k,Hp=376*k;
   if(!AVM.r){AVM.cv=document.createElement('canvas');AVM.r=new TH.WebGLRenderer({canvas:AVM.cv,antialias:true,alpha:true,preserveDrawingBuffer:true})}
   const r=AVM.r;r.setPixelRatio(1);r.setSize(Wp,Hp,false);
   const sc=new TH.Scene();
@@ -1326,10 +1326,11 @@ async function avModelMake(sd,key){
   const glass=annyGlass(TH,t1,t2,TW,H);glass.uniforms.relief={value:1};glass.uniforms.gain={value:1.35};
   const grp=new TH.Group();grp.add(new TH.Mesh(geo,glass));grp.add(annySkin(TH,geo,gn.fat||0));if(ANNY.part)grp.add(annyShorts(TH,geo,H,gn.fat||0));
   if(mkeys().length>1){const gs=annyGeometry(TH,dims('start'),abd),gm=new TH.Mesh(gs,new TH.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,blending:TH.AdditiveBlending,side:TH.DoubleSide,vertexShader:'varying vec3 vN;varying vec3 vV;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',fragmentShader:'varying vec3 vN;varying vec3 vV;void main(){float f=1.0-abs(dot(normalize(vN),vV));float a=smoothstep(.82,.97,f)*.55;gl_FragColor=vec4(vec3(1.0),a);}'}));gm.renderOrder=2;grp.add(gm)}
+  if(xmasOn())grp.add(xmasHat(TH,geo,H));
   grp.rotation.y=sd?Math.PI/2:0;
   const s2=318/H,ox=0;grp.position.x=ox;sc.add(grp);
-  sc.add(new TH.HemisphereLight(0xffffff,0x2a3a48,.6));
-  const cam=new TH.OrthographicCamera(-150/s2,150/s2,H+8/s2,H-348/s2,-500,500);cam.position.set(0,0,200);
+  sc.add(new TH.HemisphereLight(0xffffff,0x2a3a48,.6));{const dl=new TH.DirectionalLight(0xffffff,.7);dl.position.set(1,1.6,2.2);sc.add(dl)}
+  const cam=new TH.OrthographicCamera(-150/s2,150/s2,H+28/s2,H-348/s2,-500,500);cam.position.set(0,0,200);
   r.setClearColor(0x000000,0);r.render(sc,cam);
   /* label anchors on the model surface (side view): front for the right labels, back for the left ones */
   const an={};if(sd){const pp=geo.attributes.position.array,pt=ANNY.part,N=pp.length/3;
@@ -1347,7 +1348,7 @@ function renderAvatar(){
   const clip=`<path d="${B.body}"/>${sd?`<path d="${B.arm}"/>`:''}${B.head.replace(/ style="[^"]*"/g,'')}`;
   let s=AVDEF+`<defs><clipPath id="avclip">${clip}</clipPath></defs>`;
   const mimg=!AVM.off&&avModelImg(sd);
-  if(mimg)s+=`<g filter="url(#avglow)" fill="#58c4dc" opacity=".18">${clip}</g><image href="${mimg.url}" x="0" y="6" width="300" height="356"/>`;
+  if(mimg)s+=`<g filter="url(#avglow)" fill="#58c4dc" opacity=".18">${clip}</g><image href="${mimg.url}" x="0" y="-14" width="300" height="376"/>`;
   else{
   if(n>1)s+=`<g fill="#fff" fill-opacity=".04" stroke="#fff" stroke-opacity=".35" stroke-width=".8" stroke-dasharray="2.5 2.5"><path d="${A.bodyNF}"/>${A.arm?`<path d="${A.arm}"/>`:''}${A.head.replace(/ style="[^"]*"/g,'')}</g>`;
   s+=`<g filter="url(#avglow)" fill="#58c4dc" opacity=".28">${clip}</g>`;
@@ -1724,6 +1725,30 @@ function bodyGroup(TH,G,mat,h,key,D){
   if(D&&ANNY&&!key&&geo.userData.fit){grp.add(annySkin(TH,geo,G.fat||0));if(ANNY.part)grp.add(annyShorts(TH,geo,D.H,G.fat||0))}
   return grp;
 }
+/* Christmas season (1 Dec to 6 Jan): Santa hat on the avatar, light snow in 3D */
+function xmasOn(){const d=new Date(),m=d.getMonth();return m===11||(m===0&&d.getDate()<=6)}
+function xmasHat(TH,geo,H){
+  const p=geo.attributes.position.array,N=p.length/3;let cx=0,cz=0,n=0,r=0;
+  for(let i=0;i<N;i++)if(p[i*3+1]>H-4){cx+=p[i*3];cz+=p[i*3+2];n++}cx/=n||1;cz/=n||1;
+  let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(let i=0;i<N;i++)if(Math.abs(p[i*3+1]-(H-9))<.6){x0=Math.min(x0,p[i*3]);x1=Math.max(x1,p[i*3]);z0=Math.min(z0,p[i*3+2]);z1=Math.max(z1,p[i*3+2])}
+  const rx=x1>x0?(x1-x0)/2*1.06:8,rz=z1>z0?(z1-z0)/2*1.06:9;cx=x1>x0?(x0+x1)/2:cx;cz=z1>z0?(z0+z1)/2:cz;r=rx;
+  const g=new TH.Group(),red=new TH.MeshLambertMaterial({color:0xb81f2a,emissive:0x3a0508}),white=new TH.MeshLambertMaterial({color:0xf4f4f4,emissive:0x555555});
+  const hgt=19,cone=new TH.CylinderGeometry(.4,r*.98,hgt,24,16,true),cp=cone.attributes.position;
+  for(let i=0;i<cp.count;i++){const t=(cp.getY(i)+hgt/2)/hgt,rr=Math.hypot(cp.getX(i),cp.getZ(i)),want=r*1.04*Math.pow(1-t,.42)+.4*t;if(rr>1e-6){cp.setX(i,cp.getX(i)*want/rr);cp.setZ(i,cp.getZ(i)*want/rr)}cp.setZ(i,cp.getZ(i)-5*t*t);cp.setX(i,cp.getX(i)+7*t*t);cp.setY(i,cp.getY(i)-7*t*t*t)}cone.computeVertexNormals();
+  const cm=new TH.Mesh(cone,red);cm.material.side=TH.DoubleSide;cm.position.y=hgt/2;g.add(cm);
+  const brim=new TH.Mesh(new TH.TorusGeometry(r*1.0,1.4,12,40),white);brim.rotation.x=Math.PI/2;g.add(brim);
+  const pom=new TH.Mesh(new TH.SphereGeometry(1.9,16,12),white);pom.position.set(7,hgt-7+.2,-5);g.add(pom);
+  g.scale.z=rz/rx;g.position.set(cx,H-9.2,cz-.3);g.rotation.x=-.12;return g;
+}
+function xmasSnow(TH,H){
+  const n=320,pos=new Float32Array(n*3),sp=new Float32Array(n);
+  for(let i=0;i<n;i++){pos[i*3]=(Math.random()-.5)*130;pos[i*3+1]=Math.random()*(H+40)-H/2-10;pos[i*3+2]=(Math.random()-.5)*80;sp[i]=.04+Math.random()*.06}
+  const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(pos,3));
+  const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d'),gr=x.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.5,'rgba(255,255,255,.6)');gr.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=gr;x.fillRect(0,0,32,32);
+  const pts=new TH.Points(g,new TH.PointsMaterial({size:1.6,map:new TH.CanvasTexture(c),transparent:true,depthWrite:false,opacity:.85}));
+  pts.userData.step=t=>{for(let i=0;i<n;i++){pos[i*3+1]-=sp[i]*1.6;pos[i*3]+=Math.sin(t*.001+i)*.03;if(pos[i*3+1]<-H/2-12)pos[i*3+1]=H/2+28}g.attributes.position.needsUpdate=true};
+  return pts;
+}
 function annyGlass(TH,tex,tex2,TW,H){
   return new TH.ShaderMaterial({transparent:true,depthWrite:false,side:TH.DoubleSide,blending:TH.AdditiveBlending,uniforms:{map:{value:tex},map2:{value:tex2},box:{value:new TH.Vector2(TW,H)}},
     vertexShader:'varying vec3 vN;varying vec3 vV;varying vec3 vP;varying float vZ;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vP=position;vZ=normal.z;vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
@@ -1767,6 +1792,8 @@ async function render3D(){
   const glass=annyGlass(TH,T3.tex,T3.tex2,TW,H);glass.uniforms.gain={value:1};
   const dn=dims(avT());glass.uniforms.relief={value:1};const body=bodyGroup(TH,gn,glass,AVS.drag?2:1.1,null,dn);
   pivot.add(body);
+  if(xmasOn()&&T3.ageo)pivot.add(xmasHat(TH,T3.ageo,H));
+  if(xmasOn()&&!T3.snow&&!matchMedia('(prefers-reduced-motion: reduce)').matches){T3.snow=xmasSnow(TH,H);T3.sc.add(T3.snow);const loop=t=>{if(AVS.view==='3d'&&!document.hidden){T3.snow.userData.step(t);T3.draw()}requestAnimationFrame(loop)};requestAnimationFrame(loop)}
   if(mkeys().length>1){const ghost=bodyGroup(TH,gs,new TH.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.04,depthWrite:false}),1.5,JSON.stringify(dims('start')),dims('start'));ghost.renderOrder=2;pivot.add(ghost)}
   pivot.position.y=-H/2;
   cam.position.set(0,H*.02,H*2.55);cam.lookAt(0,0,0);
