@@ -1780,6 +1780,57 @@ function xmasGround(TH){
   const grp=new TH.Group();grp.add(mesh);grp.add(gl);grp.userData.step=t=>{sm.uniforms.t.value=t*.001};
   return grp;
 }
+/* New Year's fireworks behind the avatar; now and then sparks gather into a word */
+function newYearFx(TH,H,kind){
+  const N=7000,pos=new Float32Array(N*3),col=new Float32Array(N*3),al=new Float32Array(N),sz=new Float32Array(N);
+  const vel=new Float32Array(N*3),tgt=new Float32Array(N*3),org=new Float32Array(N*3),life=new Float32Array(N),max=new Float32Array(N),mode=new Int8Array(N),age=new Float32Array(N);
+  const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(pos,3));g.setAttribute('color',new TH.BufferAttribute(col,3));g.setAttribute('al',new TH.BufferAttribute(al,1));g.setAttribute('sz',new TH.BufferAttribute(sz,1));
+  const m=new TH.ShaderMaterial({transparent:true,depthWrite:false,blending:TH.AdditiveBlending,
+    vertexShader:'attribute float al;attribute float sz;attribute vec3 color;varying float vA;varying vec3 vC;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vA=al;vC=color;gl_PointSize=sz*3400.0/-mv.z;gl_Position=projectionMatrix*mv;}',
+    fragmentShader:'varying float vA;varying vec3 vC;void main(){float r=length(gl_PointCoord-.5)*2.0;float core=pow(max(1.0-r,0.0),3.0),halo=pow(max(1.0-r,0.0),1.2)*.45;gl_FragColor=vec4(mix(vC,vec3(1.0),core*.6),(core+halo)*vA);}'});
+  const pts=new TH.Points(g,m);pts.frustumCulled=false;pts.renderOrder=-3;
+  const Z=-170,TOP=150,BOT=-150,XS=120;let free=0;
+  const pal=[[1,.78,.3],[1,.3,.25],[.4,1,.5],[.45,.65,1],[.85,.45,1],[1,1,1],[1,.55,.2]];
+  const take=()=>{for(let k=0;k<N;k++){const i=(free+k)%N;if(life[i]<=0){free=(i+1)%N;return i}}return -1};
+  const put=(i,x,y,z,vx,vy,vz,c,L,S,md)=>{pos.set([x,y,z],i*3);vel.set([vx,vy,vz],i*3);col.set(c,i*3);life[i]=max[i]=L;sz[i]=S;mode[i]=md;age[i]=0};
+  const rocket=()=>{const i=take();if(i<0)return;const x=(Math.random()-.5)*XS*1.6;put(i,x,BOT,Z+(Math.random()-.5)*60,(Math.random()-.5)*8,150+Math.random()*25,0,[1,.85,.6],4,1.3,2);tgt[i*3+1]=25+Math.random()*95};
+  const burst=(x,y,z)=>{const c=pal[Math.random()*pal.length|0],c2=Math.random()<.35?pal[Math.random()*pal.length|0]:c,n=160+Math.random()*120|0,sp=55+Math.random()*30;
+    for(let k=0;k<n;k++){const i=take();if(i<0)return;const u=Math.random()*2-1,a=Math.random()*6.283,q=Math.sqrt(1-u*u),v=sp*(.85+Math.random()*.3);put(i,x,y,z,q*Math.cos(a)*v,u*v,q*Math.sin(a)*v*.5,k&1?c:c2,1.8+Math.random()*1.2,1.6,0)}};
+  const words=kind==='eve'?['Silvester']:['Frohes|neues Jahr',String(seasonDay().y)];let wi=0;
+  /* a big rocket climbs to above the head and bursts; its sparks fly out on curved paths and settle into the word on an arch */
+  let pend=null;
+  const word=txt=>{txt=txt.replace('|',' ');const c=document.createElement('canvas'),W=c.width=1400,Hh=c.height=150,x=c.getContext('2d');
+    x.fillStyle='#fff';x.font='700 112px -apple-system,system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(txt,W/2,Hh/2);
+    const d=x.getImageData(0,0,W,Hh).data,pts=[];let bx=0;for(let yy=0;yy<Hh;yy+=4)for(let xx=0;xx<W;xx+=4)if(d[(yy*W+xx)*4+3]>140){pts.push([xx,yy]);bx=Math.max(bx,Math.abs(xx-W/2))}
+    const R=128,cy=0,scl=Math.min(.19,R*.95/(bx||1));
+    pend={pts:pts.map(([px,py])=>{const th=Math.PI/2-(px-W/2)*scl/R,r=R+(Hh/2-py)*scl;return[r*Math.cos(th),cy+r*Math.sin(th)]}),y:cy+R*.82};
+    const i=take();if(i>=0){put(i,0,BOT,Z,0,175,0,[1,.9,.7],5,1.8,4);tgt[i*3+1]=pend.y}};
+  const wordBurst=(ox,oy)=>{const c0=[1,.85,.5];
+    for(const [tx,ty] of pend.pts){const i=take();if(i<0)break;put(i,ox,oy,Z,0,0,0,Math.random()<.2?[1,1,1]:c0,4.4+Math.random()*.5,1.3,1);
+      tgt.set([tx,ty,Z+(Math.random()-.5)*4],i*3);org.set([ox,oy,Z],i*3);
+      const dx=tx-ox,dy=ty-oy,L=Math.hypot(dx,dy)||1,bend=(Math.random()-.5)*.5*L;vel.set([-dy/L*bend,dx/L*bend,0],i*3);age[i]=-Math.random()*.08}
+    for(let k=0;k<60;k++){const i=take();if(i<0)break;const a=Math.random()*6.283,v=20+Math.random()*25;put(i,ox,oy,Z,Math.cos(a)*v,Math.sin(a)*v,0,[1,.95,.8],.5+Math.random()*.4,2.2,0)}
+    pend=null};
+  let nextR=.5,nextW=4,last=0,T=0;
+  pts.userData.step=t=>{const dt=last?Math.max(0,Math.min(.05,(t-last)/1000)):.016;last=t;T+=dt;
+    nextR-=dt;if(nextR<=0){rocket();nextR=.45+Math.random()*.8}
+    nextW-=dt;if(nextW<=0){word(words[wi++%words.length]);nextW=11;nextR=Math.max(nextR,2.5)}
+    for(let i=0;i<N;i++){if(life[i]<=0){al[i]=0;continue}life[i]-=dt;age[i]+=dt;const j=i*3;
+      if(mode[i]===1){const e=Math.max(0,Math.min(1,age[i]/1.3)),k=(1-Math.exp(-5*e))/(1-Math.exp(-5)),bw=Math.sin(Math.PI*k);for(let q=0;q<3;q++)pos[j+q]=org[j+q]+(tgt[j+q]-org[j+q])*k+vel[j+q]*bw;
+        if(e>0&&e<.85&&Math.random()<.06){const t2=take();if(t2>=0)put(t2,pos[j],pos[j+1],pos[j+2],0,-2,0,[1,.6,.3],.35+Math.random()*.3,.8,0)}
+        if(e<1){al[i]=e>0?Math.min(1,.25+e*1.6):0;continue}
+        al[i]=(.75+.25*Math.sin(T*9+i))*Math.min(1,life[i]/.9);if(life[i]<1.2){mode[i]=0;life[i]=max[i]=1.4+Math.random()*.8;vel[j]=(Math.random()-.5)*4;vel[j+1]=-Math.random()*4;vel[j+2]=0;col[j]=1;col[j+1]=.7;col[j+2]=.35}continue}
+      if(mode[i]===3){al[i]=life[i]/max[i];sz[i]=9*(1+age[i]*3);continue}
+      vel[j+1]-=(mode[i]>=2?30:22)*dt;const dr=mode[i]>=2?1:Math.exp(-1.4*dt);vel[j]*=dr;vel[j+1]*=dr;vel[j+2]*=dr;
+      pos[j]+=vel[j]*dt;pos[j+1]+=vel[j+1]*dt;pos[j+2]+=vel[j+2]*dt;
+      if(mode[i]===4){al[i]=1;if(Math.random()<.9){const k=take();if(k>=0)put(k,pos[j]+(Math.random()-.5)*1.5,pos[j+1],pos[j+2],(Math.random()-.5)*4,-6-Math.random()*5,0,[1,.75,.4],.6+Math.random()*.4,1,0)}
+        if(pos[j+1]>=tgt[j+1]||vel[j+1]<20){life[i]=0;al[i]=0;if(pend)wordBurst(pos[j],pos[j+1])}continue}
+      if(mode[i]===2){al[i]=1;if(Math.random()<.7){const k=take();if(k>=0)put(k,pos[j]+(Math.random()-.5),pos[j+1],pos[j+2],(Math.random()-.5)*3,-4-Math.random()*4,0,[1,.6,.3],.45+Math.random()*.3,.8,0)}
+        if(pos[j+1]>tgt[j+1]||vel[j+1]<15){burst(pos[j],pos[j+1],pos[j+2]);life[i]=0;al[i]=0}continue}
+      const f=life[i]/max[i];al[i]=Math.pow(f,1.2)*(f<.45?(.5+.5*Math.sin(T*25+i*1.7)):1)}
+    g.attributes.position.needsUpdate=g.attributes.al.needsUpdate=g.attributes.sz.needsUpdate=g.attributes.color.needsUpdate=true};
+  return pts;
+}
 /* falling snow: flakes of different sizes; near flakes are larger, softer and faster (depth), all drift and flutter */
 function xmasSnow(TH,H){
   const n=900,pos=new Float32Array(n*3),sz=new Float32Array(n),ph=new Float32Array(n),sp=new Float32Array(n);
@@ -1839,7 +1890,7 @@ async function render3D(){
   const dn=dims(avT());glass.uniforms.relief={value:1};const body=bodyGroup(TH,gn,glass,AVS.drag?2:1.1,null,dn);
   pivot.add(body);
   if(hatOn()&&T3.ageo)pivot.add(xmasHat(TH,T3.ageo,H));if(xmasOn()&&T3.ageo){T3.gnd=xmasGround(TH);pivot.add(T3.gnd)}
-  if(xmasOn()&&!T3.snow&&!matchMedia('(prefers-reduced-motion: reduce)').matches){T3.snow=xmasSnow(TH,H);T3.sc.add(T3.snow);const loop=t=>{if(AVS.view==='3d'&&!document.hidden){T3.snow.userData.step(t);if(T3.gnd)T3.gnd.userData.step(t);T3.draw()}requestAnimationFrame(loop)};requestAnimationFrame(loop)}
+  const fk=fireOn();if((xmasOn()||fk)&&!T3.fxs&&!matchMedia('(prefers-reduced-motion: reduce)').matches){T3.fxs=[];if(xmasOn())T3.fxs.push(xmasSnow(TH,H));if(fk)T3.fxs.push(newYearFx(TH,H,fk));T3.fxs.forEach(o=>T3.sc.add(o));const loop=t=>{if(AVS.view==='3d'&&!document.hidden){T3.fxs.forEach(o=>o.userData.step(t));if(T3.gnd)T3.gnd.userData.step(t);T3.draw()}requestAnimationFrame(loop)};requestAnimationFrame(loop)}
   if(mkeys().length>1){const ghost=bodyGroup(TH,gs,new TH.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.04,depthWrite:false}),1.5,JSON.stringify(dims('start')),dims('start'));ghost.renderOrder=2;pivot.add(ghost)}
   pivot.position.y=-H/2;
   cam.position.set(0,H*.02,H*2.55);cam.lookAt(0,0,0);
