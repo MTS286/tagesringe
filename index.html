@@ -167,6 +167,11 @@ section.box h2 small{font-size:13px;color:var(--mute)}
 .unit{display:flex;align-items:center;gap:10px;padding:6px 0;color:var(--ink)}
 .unit .ic{width:20px;height:20px;color:var(--t)}
 .unit span{flex:1}
+.unit small{display:block;font-size:13px;line-height:1.3;color:var(--mute)}
+.sheet{max-height:92dvh;overflow:auto}
+.sheet .tags{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 12px}
+.sheet .tags button{min-height:38px;padding:0 13px;font-size:14px}
+.sheet .tags button[aria-pressed=true]{border-color:var(--t);color:var(--t);background:color-mix(in srgb,var(--t) 9%,transparent)}
 .unit button[aria-pressed=true]{border-color:var(--t);color:var(--t)}
 .sheet{width:100%;max-width:520px;margin:auto auto 0;border:0;border-radius:20px 20px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));background:var(--bg);color:var(--ink)}
 .sheet::backdrop{background:rgb(0 0 0/.45)}
@@ -488,8 +493,13 @@ function day(k=today()){return S.days[k]||{water:0,steps:0,mins:0,done:[]}}
    mehr ist. Verschieben ändert den Plan nicht und wird deshalb nicht in die nächste Woche übernommen.
    profile.wu = {Montag: {Wochentag: {k: Minuten Kardio, c: Minuten Core}}} wird genauso in Folgewochen übernommen. Die Summe ist das Trainingsziel
    des Tages, ohne Eintrag gilt profile.tg. days[k].fin = {k|c: Minuten} sind die wirklich gemachten Einheiten, sie stecken
-   schon in mins und dürfen vom Plan abweichen. Alle Felder sind optional. */
-const UNITS={k:{n:'Kardiotraining',s:'Kardio',std:30},c:{n:'Coretraining',s:'Core',std:15}};
+   schon in mins und dürfen vom Plan abweichen. profile.wt und days[k].fint sind genauso aufgebaut wie wu und fin und nennen statt der Minuten die Art
+   des Trainings (Kürzel aus UNITS[u].t). Alle Felder sind optional. */
+const UNITS={
+  k:{n:'Kardiotraining',std:30,q:'Welche Sportart?',t:{lauf:'Laufen',rad:'Radfahren',walk:'Walken',swim:'Schwimmen',cross:'Crosstrainer',seil:'Seilspringen'}},
+  c:{n:'Coretraining',std:15,q:'Welche Muskelgruppen?',t:{ganz:'Ganzkörper',bauch:'Bauch',ruecken:'Rücken',brust:'Brust',schulter:'Schultern',arme:'Arme',beine:'Beine',po:'Po'}}
+};
+const tagText=(u,l)=>(l||[]).map(x=>UNITS[u].t[x]).filter(Boolean).join(', ');
 const icon=u=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${u}"/></svg>`;
 const WD=['So','Mo','Di','Mi','Do','Fr','Sa'];
 const mondayOf=t=>new Date(t.getFullYear(),t.getMonth(),t.getDate()-(t.getDay()+6)%7);
@@ -500,6 +510,7 @@ const dayBefore=t=>new Date(t.getFullYear(),t.getMonth(),t.getDate()-1);
 const isMakeup=t=>{const v=dayBefore(t),y=day(ds(v));return!!y.moved&&y.mins<goalOf(v)};
 /* Am Nachholtag gelten die Einheiten des verschobenen Tages */
 const unitsOf=t=>isMakeup(t)?unitsOf(dayBefore(t)):weekUnits(t)[t.getDay()]||{};
+const tagsOf=t=>isMakeup(t)?tagsOf(dayBefore(t)):(lastWeek(S.profile.wt,t)||{})[t.getDay()]||{};
 const goalOf=t=>Object.values(unitsOf(t)).reduce((a,b)=>a+b,0)||S.profile.tg;
 const isRestDay=t=>!!day(ds(t)).rest||!isMakeup(t)&&weekPlan(t).includes(t.getDay());
 const dayAt=off=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate()+off)};
@@ -562,10 +573,10 @@ function renderToday(){
   renderGlasses(d.water,Math.max(p.wg,d.water),!edit);
   $('#t-sub').textContent=resting&&d.moved?(past?'Auf den Folgetag verschoben':'Auf morgen verschoben'):resting||planned?(past?'Ruhetag':'Heute ist Ruhetag'):makeup?'Nachholtag, Ziel: '+goal+' Minuten':'Ziel: '+goal+' Minuten';
   /* geplante Einheiten zum Abhaken; schon abgehakte bleiben sichtbar, auch wenn sich der Plan danach ändert */
-  const fin=d.fin||{},pu=resting||planned?{}:unitsOf(t0),us=Object.keys(UNITS).filter(u=>pu[u]||fin[u]);
-  $('#t-units').innerHTML=us.map(u=>`<div class="unit">${icon(u)}<span>${UNITS[u].n}, ${fin[u]&&pu[u]&&fin[u]!==pu[u]?fin[u]+' statt '+pu[u]:fin[u]||pu[u]} Min.</span>${fin[u]<pu[u]?`<button data-edit="${u}"${edit?'':' disabled'} aria-label="${UNITS[u].n} teilweise erledigt, ändern">Teilweise</button>`:`<button data-unit="${u}" data-min="${pu[u]}" aria-pressed="${!!fin[u]}"${edit?'':' disabled'} aria-label="${UNITS[u].n} ${fin[u]?'zurücknehmen':'erledigt'}">${fin[u]?'✓ Erledigt':edit?'Erledigt?':'Offen'}</button>`}</div>`).join('');
-  /* im Rückblick nur bei geplanten Einheiten, sonst reicht dort das Minutenfeld */
-  const showOther=!resting&&!planned&&(!past||us.length>0);$('#t-other').classList.toggle('hide',!showOther);
+  const fin=d.fin||{},pt=tagsOf(t0),tags=u=>{const x=tagText(u,fin[u]?(d.fint||{})[u]:pt[u]);return x?`<small>${x}</small>`:''},pu=resting||planned?{}:unitsOf(t0),us=Object.keys(UNITS).filter(u=>pu[u]||fin[u]);
+  $('#t-units').innerHTML=us.map(u=>`<div class="unit">${icon(u)}<span>${UNITS[u].n}, ${fin[u]&&pu[u]&&fin[u]!==pu[u]?fin[u]+' statt '+pu[u]:fin[u]||pu[u]} Min.${tags(u)}</span>${fin[u]<pu[u]?`<button data-edit="${u}"${edit?'':' disabled'} aria-label="${UNITS[u].n} teilweise erledigt, ändern">Teilweise</button>`:`<button data-unit="${u}" data-min="${pu[u]}" aria-pressed="${!!fin[u]}"${edit?'':' disabled'} aria-label="${UNITS[u].n} ${fin[u]?'zurücknehmen':'erledigt'}">${fin[u]?'✓ Erledigt':edit?'Erledigt?':'Offen'}</button>`}</div>`).join('');
+  /* auch am geplanten Ruhetag, falls man doch trainiert hat */
+  const showOther=!resting;$('#t-other').classList.toggle('hide',!showOther);
   $('#t-list').innerHTML=d.done.length?d.done.map(id=>{const w=WO.find(o=>o.id===id);return w?'✓ '+esc(w.n)+' ('+wMin(w)+' Min.)':''}).join('<br>'):resting||planned||makeup||us.length?'':past?(d.mins?d.mins+' Minuten eingetragen.':'Kein Training eingetragen.'):'Heute noch kein Workout.';
   if(resting||planned||makeup)$('#t-list').insertAdjacentHTML('beforeend',(d.done.length?'<br>':'')+(past?(resting&&d.moved?'✓ Training auf den Folgetag verschoben.':resting?(d.late?.rest!=null?'✓ Ruhetag nachträglich bestätigt.':'✓ Ruhetag bestätigt.'):makeup?'Nachholtag für das Training vom Vortag.':'Ruhetag war geplant, wurde aber nicht bestätigt.'+(edit?' Du kannst das hier nachholen.':'')):resting&&d.moved?'✓ Getauscht: Heute ist Ruhetag, morgen holst du das Training nach.':resting?'✓ Ruhetag bestätigt. Erholung gehört zum Training.':makeup?'Heute holst du das Training von gestern nach. Der geplante Ruhetag war schon gestern.':'Für heute ist Erholung geplant. Bestätige den Ruhetag, dann schließt sich dein Trainingsring.'));
   const rb=$('#t-rest');rb.textContent=d.moved?'Verschieben zurücknehmen':d.rest?'Ruhetag zurücknehmen':'Ruhetag bestätigen';
@@ -610,7 +621,7 @@ function renderPlan(){
     $('#plan-d'+w).textContent=f(at(w*7))+' bis '+f(at(w*7+6));
     $('#plan'+w).innerHTML=Array.from({length:7},(_,i)=>{
       const t=at(w*7+i),k=ds(t),rest=isRestDay(t),un=rest?{}:unitsOf(t),ul=Object.keys(UNITS).filter(u=>un[u]);
-      const what=rest?'Ruhe':ul.length?ul.map(u=>UNITS[u].n+' '+un[u]+' Minuten').join(', '):'Training';
+      const what=rest?'Ruhe':ul.length?ul.map(u=>UNITS[u].n+' '+un[u]+' Minuten'+(tagText(u,tagsOf(t)[u])?' ('+tagText(u,tagsOf(t)[u])+')':'')).join(', '):'Training';
       /* vergangene, schon bestätigte und durch Verschieben belegte Tage stehen fest */
       const fixed=k<now||!!day(k).rest||isMakeup(t);
       return`<button data-plan="${k}" class="${k<now?'past':k===now?'now':''}" aria-pressed="${rest}" aria-label="${t.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}: ${what}"${fixed?' disabled':''}>${WD[t.getDay()]}${ul.length?`<span class="ics">${ul.map(icon).join('')}</span><small>${goalOf(t)} Min.</small>`:`<small>${what}</small>`}</button>`;
@@ -620,17 +631,17 @@ function renderPlan(){
 const toDate=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)};
 /* Langer Druck (oder Rechtsklick / Menütaste) auf einen Tag öffnet die Auswahl, der folgende Klick darf dann nicht umschalten */
 let sheetDay=null,pressT=0,pressAt=null,pressed=false;
-const optRows=(on,val)=>Object.keys(UNITS).map(u=>`<div class="opt"><label><input type="checkbox" id="ds-${u}"${on[u]?' checked':''}>${icon(u)}${UNITS[u].n}</label><label class="min"><input type="number" inputmode="numeric" min="1" max="240" id="ds-${u}-m" value="${val[u]||UNITS[u].std}" aria-label="${UNITS[u].n}, Minuten">Min.</label></div>`).join('');
+const optRows=(on,val,tg)=>Object.keys(UNITS).map(u=>`<div class="opt"><label><input type="checkbox" id="ds-${u}"${on[u]?' checked':''}>${icon(u)}${UNITS[u].n}</label><label class="min"><input type="number" inputmode="numeric" min="1" max="240" id="ds-${u}-m" value="${val[u]||UNITS[u].std}" aria-label="${UNITS[u].n}, Minuten">Min.</label></div><div class="tags" id="ds-${u}-t" role="group" aria-label="${UNITS[u].q}">${Object.entries(UNITS[u].t).map(([x,n])=>`<button type="button" data-tag="${x}" aria-pressed="${(tg[u]||[]).includes(x)}">${n}</button>`).join('')}</div>`).join('');
 const finSum=d=>Object.values(d.fin||{}).reduce((a,b)=>a+b,0);
 /* Ist doneDay gesetzt, trägt dieselbe Auswahl ein, was an diesem Tag wirklich gemacht wurde. Der Plan bleibt dabei unverändert. */
 let doneDay=null;
 function openDoneSheet(){
   const k=viewKey||today();
   if(!ready||!canEdit(k)||$('#day-sheet').open)return;
-  const d=day(k),pu=unitsOf(toDate(k)),fin=d.fin||{};doneDay=k;
+  const d=day(k),t=toDate(k),rest=isRestDay(t),pu=rest?{}:unitsOf(t),pt=rest?{}:tagsOf(t),fin=d.fin||{};doneDay=k;
   $('#ds-title').textContent=k===today()?'Was hast du heute gemacht?':'Was hast du am '+toDate(k).toLocaleDateString('de-DE',{weekday:'long'})+' gemacht?';
   $('#ds-intro').textContent='Trag die Minuten ein, die du wirklich trainiert hast. Dein Plan bleibt, wie er ist.';
-  $('#ds-opts').innerHTML=optRows(finSum(d)?fin:pu,{...pu,...fin});
+  $('#ds-opts').innerHTML=optRows(finSum(d)?fin:pu,{...pu,...fin},{...pt,...d.fint});
   sheetSum();$('#day-sheet').showModal();
 }
 function openDaySheet(k){
@@ -638,7 +649,7 @@ function openDaySheet(k){
   const t=toDate(k),un=unitsOf(t);sheetDay=k;doneDay=null;
   $('#ds-title').textContent=t.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
   $('#ds-intro').textContent='Was hast du an diesem Tag vor? Beides geht auch zusammen.';
-  $('#ds-opts').innerHTML=optRows(un,un);
+  $('#ds-opts').innerHTML=optRows(un,un,tagsOf(t));
   sheetSum();$('#day-sheet').showModal();
 }
 function sheetUnits(){
@@ -646,7 +657,20 @@ function sheetUnits(){
   for(const u in UNITS)if($('#ds-'+u).checked)o[u]=Math.min(240,Math.max(1,Math.round(num($('#ds-'+u+'-m').value)||UNITS[u].std)));
   return o;
 }
+/* nur für ausgewählte Einheiten, ohne Angabe bleibt der Eintrag weg */
+function sheetTags(){
+  const o={};
+  for(const u in UNITS){const l=[...document.querySelectorAll(`#ds-${u}-t [aria-pressed=true]`)].map(b=>b.dataset.tag);if($('#ds-'+u).checked&&l.length)o[u]=l}
+  return o;
+}
+function toggleTag(b){
+  const on=b.getAttribute('aria-pressed')!=='true';
+  /* Ganzkörper und einzelne Muskelgruppen schließen sich aus */
+  if(on)[...b.parentElement.children].forEach(x=>{if((x.dataset.tag==='ganz')!==(b.dataset.tag==='ganz'))x.setAttribute('aria-pressed','false')});
+  b.setAttribute('aria-pressed',on);
+}
 function sheetSum(){
+  for(const u in UNITS)$('#ds-'+u+'-t').classList.toggle('hide',!$('#ds-'+u).checked);
   const v=Object.values(sheetUnits());
   if(doneDay){
     const d=day(doneDay),goal=goalOf(toDate(doneDay)),app=Math.max(0,d.mins-finSum(d)),m=app+v.reduce((a,b)=>a+b,0);
@@ -657,13 +681,15 @@ function sheetSum(){
 }
 function saveDaySheet(){
   if(doneDay){
-    const o=sheetUnits();$('#day-sheet').close();
-    setDay(d=>{d.mins=Math.max(0,d.mins-finSum(d));d.fin=o;d.mins+=finSum(d)},doneDay);
+    const o=sheetUnits(),tg=sheetTags();$('#day-sheet').close();
+    setDay(d=>{d.mins=Math.max(0,d.mins-finSum(d));d.fin=o;d.fint=tg;d.mins+=finSum(d)},doneDay);
     return;
   }
   const k=sheetDay,t=toDate(k),n=t.getDay(),m=ds(mondayOf(t)),o=sheetUnits(),any=Object.keys(o).length>0;
   const wu={...weekUnits(t)};if(any)wu[n]=o;else delete wu[n];
   S.profile.wu={...S.profile.wu,[m]:wu};
+  const wt={...lastWeek(S.profile.wt,t)};if(any)wt[n]=sheetTags();else delete wt[n];
+  S.profile.wt={...S.profile.wt,[m]:wt};
   if(any&&weekPlan(t).includes(n))S.profile.wp={...S.profile.wp,[m]:weekPlan(t).filter(x=>x!==n)};
   $('#day-sheet').close();persist('profile');renderToday();$(`[data-plan="${k}"]`).focus();
 }
@@ -2053,7 +2079,11 @@ document.addEventListener('click',e=>{
   if(b.id==='t-go')$('#wo-box').scrollIntoView();
   if(b.dataset.plan){if(pressed)pressed=false;else togglePlan(b.dataset.plan)}
   if(b.id==='t-other'||b.dataset.edit)openDoneSheet();
-  if(b.dataset.unit)setDay(d=>{const u=b.dataset.unit,f={...d.fin};if(f[u]){d.mins=Math.max(0,d.mins-f[u]);delete f[u]}else{f[u]=+b.dataset.min;d.mins+=f[u]}d.fin=f});
+  if(b.dataset.tag)toggleTag(b);
+  if(b.dataset.unit){
+    const u=b.dataset.unit,plan=tagsOf(toDate(viewKey||today()))[u];
+    setDay(d=>{const f={...d.fin},g={...d.fint};delete g[u];if(f[u]){d.mins=Math.max(0,d.mins-f[u]);delete f[u]}else{f[u]=+b.dataset.min;d.mins+=f[u];if(plan)g[u]=plan}d.fin=f;d.fint=g});
+  }
   if(b.dataset.ago){const a=+b.dataset.ago;goDay(a);$(`[data-ago="${a}"]`).focus({preventScroll:true});scrollTo({top:0,behavior:'smooth'})}
   if(b.dataset.start)startWO(b.dataset.start);
   if(b.id==='v2d')setView('2d');
