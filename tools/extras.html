@@ -137,9 +137,9 @@ const toSteps=t=>{
   if(!s)return null;const n=parseInt(s,10);return n>=0&&n<=200000?n:null;
 };
 const applySteps=(n,tries=0)=>{
-  if(typeof setDay!=='function')return;
+  if(typeof setToday!=='function')return;
   if(typeof ready!=='undefined'&&!ready){if(tries<100)setTimeout(()=>applySteps(n,tries+1),100);return}
-  setDay(d=>{d.steps=n});
+  setToday(d=>{d.steps=n});
 };
 try{
   const q=new URLSearchParams(location.search),v=q.get('schritte')??q.get('steps');

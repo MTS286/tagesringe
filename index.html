@@ -57,11 +57,22 @@ nav button[aria-current=true]{background:var(--bg);box-shadow:0 1px 3px rgb(0 0 
 <style>
 .hero{display:grid;justify-items:center;padding:22px 0 4px}
 .hero svg{width:min(70vw,270px);height:auto}
-.hero .date{color:var(--mute);font-size:14px;margin-bottom:8px}
+.hero{touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.hero .day{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;max-width:360px;margin-bottom:8px}
+.hero .date{color:var(--mute);font-size:14px;text-align:center}
+.hero .day button{flex:none;width:44px;padding:0;font-size:22px;line-height:1;border:0;color:var(--mute)}
+.hero .day button:disabled{opacity:.25;cursor:default}
+#day-view{display:grid;justify-items:center;width:100%}
+.day-info{margin:12px 0 0;width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 10px 10px 16px;border-radius:16px;background:var(--card);font-size:14px;color:var(--mute)}
+.day-info button{flex:none;background:var(--bg)}
+#tab-heute:not(.past) .past-only,#tab-heute.past .now-only,#tab-heute.past .hk,#tab-heute.past h2 small:not(.past-only,#t-sub),#tab-heute.locked .edit-only{display:none!important}
+.glass:disabled{cursor:default}
 .legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;margin-top:18px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .legend div{padding:12px 4px;text-align:center}
 .legend div+div{border-left:1px solid var(--line)}
 .legend b{display:block;font-size:22px;font-weight:400;line-height:1.1;font-variant-numeric:tabular-nums}
+.legend div{position:relative}
+.legend .nt{position:absolute;top:5px;right:5px;font-style:normal;font-size:10px;font-weight:500;line-height:1;letter-spacing:.04em;color:var(--mute)}
 .legend span{font-size:12px;color:var(--mute)}
 .legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
 .done-msg{margin:12px 0 0;text-align:center;min-height:1.5em;color:var(--mute);font-size:15px}
@@ -82,24 +93,29 @@ section.box h2 small{font-size:13px;color:var(--mute)}
 .steps{display:flex;gap:8px;align-items:center}
 .steps input{flex:1}
 .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;font-size:11px;color:var(--mute)}
+.week button{align-self:start;border:0;border-radius:12px;padding:4px 0;min-height:44px;font-size:11px;line-height:1.55;color:inherit}
+.week button[aria-current=true]{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 .week svg{width:100%;max-width:40px;height:auto;display:block;margin:0 auto 3px}
 .week small{display:block;font-size:10px;color:var(--t)}
 .streak{font-size:14px;color:var(--mute);margin-top:10px}
 </style>
 <main class="wrap" id="tab-heute">
   <div class="hero">
-    <div class="date" id="today-label"></div>
+    <div class="day"><button id="day-prev" aria-label="Einen Tag zurück">‹</button><div class="date" id="today-label" aria-live="polite"></div><button id="day-next" aria-label="Einen Tag vor">›</button></div>
+    <div id="day-view">
     <svg id="rings" viewBox="0 0 200 200" role="img" aria-label="Tagesringe"></svg>
     <div class="legend">
-      <div><b id="lw">0/8</b><span><i style="background:var(--w)"></i>Gläser</span></div>
-      <div><b id="lt">0/15</b><span><i style="background:var(--t)"></i><span id="lt-l">Min. Training</span></span></div>
-      <div><b id="ls">0</b><span><i style="background:var(--s)"></i>Schritte</span></div>
+      <div><b id="lw">0/8</b><em class="nt hide" title="Nachtrag" aria-label="Nachtrag">NT</em><span><i style="background:var(--w)"></i>Gläser</span></div>
+      <div><b id="lt">0/15</b><em class="nt hide" title="Nachtrag" aria-label="Nachtrag">NT</em><span><i style="background:var(--t)"></i><span id="lt-l">Min. Training</span></span></div>
+      <div><b id="ls">0</b><em class="nt hide" title="Nachtrag" aria-label="Nachtrag">NT</em><span><i style="background:var(--s)"></i>Schritte</span></div>
     </div>
     <p class="done-msg" id="done-msg"></p>
+    </div>
+    <div class="day-info past-only"><span id="day-info"></span><button id="day-now">Zu heute</button></div>
   </div>
 
   <section class="box">
-    <h2>Wasser <small>Tippe ein volles Glas an, wenn du es ausgetrunken hast</small></h2>
+    <h2>Wasser <small>Tippe ein volles Glas an, wenn du es ausgetrunken hast</small><small class="past-only day-name"></small></h2>
     <svg class="glass-defs" aria-hidden="true"><defs>
       <clipPath id="gl-in"><path d="M5 7 L11.4 70 A18.6 3.2 0 0 0 48.6 70 L55 7 Z"/></clipPath>
       <linearGradient id="g-water" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#0f6fb8"/><stop offset=".16" stop-color="#2ea3f2"/><stop offset=".45" stop-color="#7accfb"/><stop offset=".78" stop-color="#2ea3f2"/><stop offset="1" stop-color="#0f6fb8"/></linearGradient>
@@ -110,19 +126,20 @@ section.box h2 small{font-size:13px;color:var(--mute)}
       <radialGradient id="g-glow"><stop offset="0" stop-color="#2ea3f2" stop-opacity=".5"/><stop offset="1" stop-color="#2ea3f2" stop-opacity="0"/></radialGradient>
     </defs></svg>
     <div class="glasses" id="glasses"></div>
-    <div class="row"><button id="w-minus">Glas zurück</button><button id="w-plus" class="pri">Glas ausgetrunken</button></div>
+    <div class="row edit-only"><button id="w-minus">Glas zurück</button><button id="w-plus" class="pri">Glas ausgetrunken</button></div>
   </section>
 
   <section class="box">
     <h2>Training <small id="t-sub">Ziel: 15 Minuten</small></h2>
     <div id="t-list" style="font-size:15px;color:var(--mute)">Heute noch kein Workout.</div>
     <div id="t-units"></div>
-    <div class="row"><button id="t-move" class="hide">Auf morgen verschieben</button><button id="t-rest" class="hide">Ruhetag bestätigen</button><button id="t-plan" data-go="training">Wochenplan</button><button class="pri" id="t-go" data-go="training">Workout auswählen</button></div>
+    <div class="steps past-only edit-only" style="margin-top:12px"><input id="t-min" type="number" inputmode="numeric" min="0" max="1440" placeholder="Minuten, z. B. 20" aria-label="Trainingsminuten nachtragen"><button id="t-add">+5 Min.</button></div>
+    <div class="row edit-only"><button id="t-move" class="hide">Auf morgen verschieben</button><button id="t-rest" class="hide">Ruhetag bestätigen</button><button id="t-plan" class="now-only" data-go="training">Wochenplan</button><button class="pri now-only" id="t-go" data-go="training">Workout auswählen</button></div>
   </section>
 
   <section class="box">
-    <h2>Schritte <small>Zahl aus der Health-App übernehmen</small></h2>
-    <div class="steps"><input id="steps" type="number" inputmode="numeric" min="0" step="100" placeholder="z. B. 6500" aria-label="Schritte heute"><button id="s-add">+1000</button></div>
+    <h2>Schritte <small>Zahl aus der Health-App übernehmen</small><small class="past-only day-name"></small></h2>
+    <div class="steps"><input id="steps" type="number" inputmode="numeric" min="0" step="100" placeholder="z. B. 6500" aria-label="Schritte"><button id="s-add" class="edit-only">+1000</button></div>
   </section>
 
   <section class="box">
@@ -487,62 +504,102 @@ const isRestDay=t=>!!day(ds(t)).rest||!isMakeup(t)&&weekPlan(t).includes(t.getDa
 const dayAt=off=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate()+off)};
 function pcts(t){const p=S.profile,d=day(ds(t));return[Math.min(d.water/p.wg,1),d.rest?1:Math.min(d.mins/goalOf(t),1),Math.min(d.steps/p.sg,1)]}
 
-function ringSVG(p,big){
+/* days[k].late = {water|mins|steps|rest: Wert vor dem Nachtragen}. Der Ring wird blasser gezeichnet, solange der Wert davon abweicht.
+   Ein am selben Tag bestätigter Ruhetag schließt den Trainingsring selbst, der bleibt dann trotz nachgetragener Minuten kräftig. Das Feld ist optional. */
+const LATE=['water','mins','steps','rest'],lateVal=(d,f)=>f==='rest'?!!d.rest:d[f];
+const lateOf=d=>{const l=d.late||{};return[l.water!=null,l.rest!=null||l.mins!=null&&!d.rest,l.steps!=null]};
+function ringSVG(p,big,late=[]){
   const R=big?[90,68.5,47]:[89,64,39],W=big?19:20,C=['var(--w)','var(--t)','var(--s)'];
   /* Die runden Enden ragen über die Länge hinaus: ein offener Ring behält deshalb immer eine sichtbare Lücke */
   const len=(q,r)=>q>=1?100:q>0?Math.max(.01,Math.min(q*100,98-100*W/(2*Math.PI*r))):0;
-  return R.map((r,i)=>`<circle cx="100" cy="100" r="${r}" fill="none" stroke="${C[i]}" stroke-opacity=".16" stroke-width="${W}"/><circle cx="100" cy="100" r="${r}" fill="none" stroke="${C[i]}" stroke-width="${W}" stroke-linecap="round" pathLength="100" stroke-dasharray="${len(p[i],r)} 100" transform="rotate(-90 100 100)" style="transition:stroke-dasharray .7s cubic-bezier(.3,.7,.3,1)"/>`).join('');
+  return R.map((r,i)=>`<circle cx="100" cy="100" r="${r}" fill="none" stroke="${C[i]}" stroke-opacity=".16" stroke-width="${W}"/><circle cx="100" cy="100" r="${r}" fill="none" stroke="${C[i]}"${late[i]?' stroke-opacity=".5"':''} stroke-width="${W}" stroke-linecap="round" pathLength="100" stroke-dasharray="${len(p[i],r)} 100" transform="rotate(-90 100 100)" style="transition:stroke-dasharray .7s cubic-bezier(.3,.7,.3,1)"/>`).join('');
 }
 /* Wasserglas: Farbverläufe stehen einmal im HTML (.glass-defs), das Wasser sinkt beim Austrinken hinter der Innenform ab */
 const GLASS=`<svg viewBox="0 0 60 86" aria-hidden="true"><ellipse class="glow" cx="30" cy="80" rx="29" ry="5.5" fill="url(#g-glow)"/><path d="M3 7 L10 77 A20 3.6 0 0 0 50 77 L57 7 A27 4.4 0 0 1 3 7 Z" fill="url(#g-wall)"/><g clip-path="url(#gl-in)"><g class="wt"><path d="M0 18 H60 V76 H0 Z" fill="url(#g-water)"/><path d="M0 18 H60 V76 H0 Z" fill="url(#g-deep)"/><ellipse cx="30" cy="18" rx="24" ry="3.9" fill="url(#g-top)"/><path d="M6.4 18.6 A23.8 3.9 0 0 0 53.6 18.6" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width=".8"/></g></g><path d="M11.4 70 A18.6 3.2 0 0 0 48.6 70 M13 76.5 A17.5 2.6 0 0 0 47 76.5" fill="none" stroke="var(--gl)" stroke-opacity=".6" stroke-width=".9"/><path d="M10.5 14 L15.2 64 Q16.8 66.4 18.4 66.6 L14.8 14.8 Q12.4 14.6 10.5 14 Z" fill="url(#g-shine)"/><path d="M50.6 15 L46.4 62" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.3" stroke-linecap="round"/><path d="M3 7 L10 77 A20 3.6 0 0 0 50 77 L57 7" fill="none" stroke="var(--gl)" stroke-width="1.3" stroke-linejoin="round"/><ellipse cx="30" cy="7" rx="27" ry="4.4" fill="var(--gl)" fill-opacity=".1" stroke="var(--gl)" stroke-width="1.4"/></svg>`;
 /* Bis 8 Gläser: Platz für 8 in der Reihe. 9 und 10: eine volle Reihe. Darüber: gleichmäßig auf Reihen mit höchstens 10 verteilt */
 const glassCols=n=>n<=8?8:Math.ceil(n/Math.ceil(n/10));
-function renderGlasses(drunk,n){
+function renderGlasses(drunk,n,locked){
   const box=$('#glasses');
   /* Gläser nur bei geänderter Anzahl neu aufbauen, sonst wäre das Absinken des Wassers nicht zu sehen */
   if(box.children.length!==n){box.style.setProperty('--cols',glassCols(n));box.innerHTML=Array.from({length:n},(_,i)=>`<button class="glass" data-g="${i}">${GLASS}</button>`).join('')}
-  [...box.children].forEach((b,i)=>{const empty=i<drunk;b.classList.toggle('empty',empty);b.setAttribute('aria-label',`Glas ${i+1} ${empty?'ausgetrunken':'voll'}`)});
+  [...box.children].forEach((b,i)=>{const empty=i<drunk;b.classList.toggle('empty',empty);b.disabled=locked;b.setAttribute('aria-label',`Glas ${i+1} ${empty?'ausgetrunken':'voll'}`)});
 }
 
 /* Bleibt die App über Mitternacht offen, beim Zurückkehren auf den neuen Tag (und die neue Woche) umstellen */
 let shownDay='';
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&shownDay&&shownDay!==today())renderToday()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&shownDay&&shownDay!==today()){viewKey='';renderToday()}});
+/* Rückblick: viewKey ist der angezeigte vergangene Tag, leer = heute. Zurück geht es so weit wie in „Letzte 7 Tage“, nachtragen nur 3 Tage */
+const VIEW_BACK=6,EDIT_BACK=3;
+let viewKey='';
+const agoOf=k=>{for(let i=0;i<=VIEW_BACK;i++)if(ds(dayAt(-i))===k)return i;return-1};
+const canEdit=k=>{const a=agoOf(k);return a>=0&&a<=EDIT_BACK};
+function goDay(ago){
+  const old=Math.max(0,agoOf(viewKey||today()));
+  ago=Math.min(VIEW_BACK,Math.max(0,ago));if(ago===old)return;
+  /* ein noch offenes Eingabefeld gehört zum bisherigen Tag: erst übernehmen, dann wechseln */
+  if(document.activeElement&&document.activeElement.matches('#tab-heute input'))document.activeElement.blur();
+  viewKey=ago?ds(dayAt(-ago)):'';renderToday();
+  const el=$('#day-view');
+  if(el.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches)el.animate([{transform:`translateX(${ago>old?-70:70}px)`,opacity:0},{transform:'none',opacity:1}],{duration:260,easing:'cubic-bezier(.2,.7,.3,1)'});
+}
 function renderToday(){
-  const d=day(),p=S.profile,t0=dayAt(0),pc=pcts(t0),goal=goalOf(t0);
-  $('#rings').innerHTML=ringSVG(pc,true);
+  if(viewKey&&agoOf(viewKey)<1)viewKey='';
+  const vk=viewKey||today(),ago=agoOf(vk),past=ago>0,edit=canEdit(vk);
+  const d=day(vk),p=S.profile,t0=dayAt(-ago),late=lateOf(d),pc=pcts(t0),goal=goalOf(t0);
+  $('#rings').innerHTML=ringSVG(pc,true,late);
   $('#lw').textContent=d.water+'/'+p.wg;
   const trained=d.mins>=goal,resting=!!d.rest&&!trained,open=!d.rest&&!trained;
   const makeup=open&&isMakeup(t0),planned=open&&isRestDay(t0);
-  const canMove=open&&!planned&&isRestDay(dayAt(1));
+  const canMove=!past&&open&&!planned&&isRestDay(dayAt(1));
   $('#lt').textContent=resting?(d.moved?'Verlegt':'Ruhetag'):d.mins+'/'+goal;
   $('#lt-l').textContent=resting?'Training':'Min. Training';
   $('#ls').textContent=d.steps.toLocaleString('de-DE');
+  document.querySelectorAll('.legend .nt').forEach((e,i)=>e.classList.toggle('hide',!late[i]));
   const closed=pc.filter(x=>x>=1).length;
   $('#done-msg').textContent=closed===3?'Alle drei Ringe geschlossen. Stark!':closed?closed+' von 3 Ringen geschlossen':'';
-  $('#rings').setAttribute('aria-label',`Wasser ${d.water} von ${p.wg} Gläsern, Training ${resting?(d.moved?'auf morgen verschoben':'Ruhetag'):d.mins+' von '+goal+' Minuten'}, ${d.steps} von ${p.sg} Schritten`);
-  renderGlasses(d.water,Math.max(p.wg,d.water));
-  $('#t-sub').textContent=resting&&d.moved?'Auf morgen verschoben':resting||planned?'Heute ist Ruhetag':makeup?'Nachholtag, Ziel: '+goal+' Minuten':'Ziel: '+goal+' Minuten';
+  $('#rings').setAttribute('aria-label',`Wasser ${d.water} von ${p.wg} Gläsern, Training ${resting?(d.moved?'auf morgen verschoben':'Ruhetag'):d.mins+' von '+goal+' Minuten'}, ${d.steps} von ${p.sg} Schritten${late.some(Boolean)?', teilweise nachgetragen':''}`);
+  renderGlasses(d.water,Math.max(p.wg,d.water),!edit);
+  $('#t-sub').textContent=resting&&d.moved?(past?'Auf den Folgetag verschoben':'Auf morgen verschoben'):resting||planned?(past?'Ruhetag':'Heute ist Ruhetag'):makeup?'Nachholtag, Ziel: '+goal+' Minuten':'Ziel: '+goal+' Minuten';
   /* geplante Einheiten zum Abhaken; schon abgehakte bleiben sichtbar, auch wenn sich der Plan danach ändert */
   const fin=d.fin||{},pu=resting||planned?{}:unitsOf(t0),us=Object.keys(UNITS).filter(u=>pu[u]||fin[u]);
-  $('#t-units').innerHTML=us.map(u=>`<div class="unit">${icon(u)}<span>${UNITS[u].n}, ${fin[u]||pu[u]} Min.</span><button data-unit="${u}" data-min="${fin[u]||pu[u]}" aria-pressed="${!!fin[u]}" aria-label="${UNITS[u].n} ${fin[u]?'zurücknehmen':'erledigt'}">${fin[u]?'✓ Erledigt':'Erledigt?'}</button></div>`).join('');
-  $('#t-list').innerHTML=d.done.length?d.done.map(id=>{const w=WO.find(o=>o.id===id);return w?'✓ '+esc(w.n)+' ('+wMin(w)+' Min.)':''}).join('<br>'):resting||planned||makeup||us.length?'':'Heute noch kein Workout.';
-  if(resting||planned||makeup)$('#t-list').insertAdjacentHTML('beforeend',(d.done.length?'<br>':'')+(resting&&d.moved?'✓ Getauscht: Heute ist Ruhetag, morgen holst du das Training nach.':resting?'✓ Ruhetag bestätigt. Erholung gehört zum Training.':makeup?'Heute holst du das Training von gestern nach. Der geplante Ruhetag war schon gestern.':'Für heute ist Erholung geplant. Bestätige den Ruhetag, dann schließt sich dein Trainingsring.'));
+  $('#t-units').innerHTML=us.map(u=>`<div class="unit">${icon(u)}<span>${UNITS[u].n}, ${fin[u]||pu[u]} Min.</span><button data-unit="${u}" data-min="${fin[u]||pu[u]}" aria-pressed="${!!fin[u]}"${edit?'':' disabled'} aria-label="${UNITS[u].n} ${fin[u]?'zurücknehmen':'erledigt'}">${fin[u]?'✓ Erledigt':edit?'Erledigt?':'Offen'}</button></div>`).join('');
+  $('#t-list').innerHTML=d.done.length?d.done.map(id=>{const w=WO.find(o=>o.id===id);return w?'✓ '+esc(w.n)+' ('+wMin(w)+' Min.)':''}).join('<br>'):resting||planned||makeup||us.length?'':past?(d.mins?d.mins+' Minuten eingetragen.':'Kein Training eingetragen.'):'Heute noch kein Workout.';
+  if(resting||planned||makeup)$('#t-list').insertAdjacentHTML('beforeend',(d.done.length?'<br>':'')+(past?(resting&&d.moved?'✓ Training auf den Folgetag verschoben.':resting?(d.late?.rest!=null?'✓ Ruhetag nachträglich bestätigt.':'✓ Ruhetag bestätigt.'):makeup?'Nachholtag für das Training vom Vortag.':'Ruhetag war geplant, wurde aber nicht bestätigt.'+(edit?' Du kannst das hier nachholen.':'')):resting&&d.moved?'✓ Getauscht: Heute ist Ruhetag, morgen holst du das Training nach.':resting?'✓ Ruhetag bestätigt. Erholung gehört zum Training.':makeup?'Heute holst du das Training von gestern nach. Der geplante Ruhetag war schon gestern.':'Für heute ist Erholung geplant. Bestätige den Ruhetag, dann schließt sich dein Trainingsring.'));
   const rb=$('#t-rest');rb.textContent=d.moved?'Verschieben zurücknehmen':d.rest?'Ruhetag zurücknehmen':'Ruhetag bestätigen';
   $('#t-move').classList.toggle('hide',!canMove);
   $('#t-plan').classList.toggle('hide',!open||planned);
-  rb.classList.toggle('hide',!planned&&!d.rest);rb.classList.toggle('pri',planned);$('#t-go').classList.toggle('pri',!planned&&!resting);
-  const si=$('#steps');if(document.activeElement!==si)si.value=d.steps||'';
+  /* im Rückblick lässt sich nur eine nachgetragene Bestätigung zurücknehmen, die vom selben Tag bleibt stehen */
+  const showRb=planned||!!d.rest&&(!past||d.late?.rest!=null);rb.parentElement.classList.toggle('hide',past&&!showRb);
+  rb.classList.toggle('hide',!showRb);rb.classList.toggle('pri',planned);$('#t-go').classList.toggle('pri',!planned&&!resting);
+  const si=$('#steps');if(document.activeElement!==si)si.value=d.steps||'';si.disabled=!edit;
+  const ti=$('#t-min');if(document.activeElement!==ti)ti.value=d.mins||'';
   const now=new Date();
   let html='';
-  for(let i=6;i>=0;i--){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);const x=day(ds(t));html+=`<div><svg viewBox="0 0 200 200" aria-hidden="true">${ringSVG(pcts(t),false)}</svg>${i?WD[t.getDay()]:'Heute'}${x.rest&&x.mins<goalOf(t)?'<small>'+(x.moved?'verlegt':'Ruhe')+'</small>':''}</div>`}
+  for(let i=6;i>=0;i--){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);const x=day(ds(t));html+=`<button data-ago="${i}" aria-current="${i===ago}" aria-label="${t.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})} ansehen"><svg viewBox="0 0 200 200" aria-hidden="true">${ringSVG(pcts(t),false,lateOf(x))}</svg>${i?WD[t.getDay()]:'Heute'}${x.rest&&x.mins<goalOf(t)?'<small>'+(x.moved?'verlegt':'Ruhe')+'</small>':''}</button>`}
   $('#week').innerHTML=html;
   let st=0;for(let i=0;i<400;i++){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);if(pcts(t).every(x=>x>=1))st++;else if(i>0)break}
   $('#streak').textContent=st?st+(st===1?' Tag':' Tage')+' in Folge alle Ringe geschlossen':'Schließ heute alle drei Ringe und starte deine Serie.';
   $('#hello').textContent=p.nm?'Hallo '+p.nm:'Meine Tagesringe';
   renderPlan();shownDay=today();
-  $('#today-label').textContent=now.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
+  const long=t0.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
+  $('#today-label').textContent=ago===1?'Gestern, '+long:long;
+  $('#tab-heute').classList.toggle('past',past);$('#tab-heute').classList.toggle('locked',!edit);
+  $('#day-prev').disabled=ago>=VIEW_BACK;$('#day-next').disabled=!past;
+  document.querySelectorAll('.day-name').forEach(e=>e.textContent=ago===1?'Gestern':long);
+  $('#day-info').textContent=!edit?'Nur zum Ansehen. Nachtragen geht für die letzten '+EDIT_BACK+' Tage.':late.some(Boolean)?'NT = Nachtrag. Nachgetragene Ringe sind blasser.':'Etwas vergessen? Du kannst es unten nachtragen.';
 }
-function setDay(fn){if(!ready)return;const k=today(),d={...day(k),done:[...day(k).done]};fn(d);S.days[k]=d;renderToday();persist('days',k)}
+function setDay(fn,k=viewKey||today()){
+  if(!ready||!canEdit(k))return;
+  const old=day(k),d={...old,done:[...old.done]};fn(d);
+  if(k!==today()){
+    const late={...d.late};
+    for(const f of LATE){const v=late[f]??lateVal(old,f);if(lateVal(d,f)===v)delete late[f];else late[f]=v}
+    if(Object.keys(late).length)d.late=late;else delete d.late;
+  }
+  S.days[k]=d;renderToday();persist('days',k);
+}
+/* Immer für heute, auch während ein vergangener Tag angezeigt wird (Workout-Ende, Schritte aus Health) */
+function setToday(fn){setDay(fn,today())}
 
 function renderPlan(){
   const m=mondayOf(new Date()),at=n=>new Date(m.getFullYear(),m.getMonth(),m.getDate()+n),f=t=>t.toLocaleDateString('de-DE',{day:'numeric',month:'short'}),now=today();
@@ -633,7 +690,7 @@ function next(){
 }
 function finish(){
   const w=P.w;clearInterval(tick);
-  setDay(d=>{d.mins+=wMin(w);d.done.push(w.id)});
+  setToday(d=>{d.mins+=wMin(w);d.done.push(w.id)});
   $('#p-phase').className='phase';$('#p-phase').textContent='Geschafft';
   $('#p-name').textContent=wMin(w)+' Minuten erledigt';$('#p-desc').textContent='Dein Trainingsring ist gewachsen. Trink jetzt ein Glas Wasser.';
   $('#p-count').textContent='✓';$('#p-bar').style.width='100%';$('#p-next').textContent='';
@@ -1957,6 +2014,7 @@ function renderAll(){renderToday();renderBody();fillProfile()}
 
 /* Tabs */
 function show(t){
+  goDay(0);
   ['heute','training','koerper'].forEach(n=>$('#tab-'+n).classList.toggle('hide',n!==t));
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===t));
   scrollTo(0,0);if(t==='koerper')drawChart();
@@ -1968,6 +2026,7 @@ document.addEventListener('click',e=>{
   if(b.id==='t-go')$('#wo-box').scrollIntoView();
   if(b.dataset.plan){if(pressed)pressed=false;else togglePlan(b.dataset.plan)}
   if(b.dataset.unit)setDay(d=>{const u=b.dataset.unit,f={...d.fin};if(f[u]){d.mins=Math.max(0,d.mins-f[u]);delete f[u]}else{f[u]=+b.dataset.min;d.mins+=f[u]}d.fin=f});
+  if(b.dataset.ago){const a=+b.dataset.ago;goDay(a);$(`[data-ago="${a}"]`).focus({preventScroll:true});scrollTo({top:0,behavior:'smooth'})}
   if(b.dataset.start)startWO(b.dataset.start);
   if(b.id==='v2d')setView('2d');
   if(b.id==='vside')setView('side');
@@ -1975,6 +2034,24 @@ document.addEventListener('click',e=>{
   if(b.dataset.chart){chartF=b.dataset.chart;renderChips();drawChart();if(b.classList.contains('av-card'))$('#chart').scrollIntoView({behavior:'smooth',block:'center'})}
   if(b.dataset.g!=null){const i=+b.dataset.g;setDay(d=>{d.water=i<d.water?i:i+1})}
 });
+$('#day-prev').onclick=()=>goDay(agoOf(viewKey||today())+1);
+$('#day-next').onclick=()=>goDay(agoOf(viewKey||today())-1);
+$('#day-now').onclick=()=>goDay(0);
+/* Wischen über die großen Ringe: nach rechts = Vortag, nach links = Richtung heute. Senkrecht scrollt die Seite wie gewohnt */
+{
+  const hero=$('.hero'),el=$('#day-view');let id=null,x0=0,y0=0,dx=0,on=false;
+  const reset=()=>{id=null;on=false;dx=0;el.style.transform=''};
+  hero.addEventListener('pointerdown',e=>{if(id!=null||e.button||e.target.closest('button'))return;id=e.pointerId;x0=e.clientX;y0=e.clientY;dx=0;on=false});
+  hero.addEventListener('pointermove',e=>{
+    if(e.pointerId!==id)return;
+    dx=e.clientX-x0;const dy=e.clientY-y0;
+    if(!on){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){reset();return}if(Math.abs(dx)<10)return;on=true;try{hero.setPointerCapture(id)}catch(x){}}
+    const ago=agoOf(viewKey||today()),end=dx>0?ago>=VIEW_BACK:ago<1;
+    el.style.transform=`translateX(${dx*(end?.15:.6)}px)`;
+  });
+  hero.addEventListener('pointerup',e=>{if(e.pointerId!==id)return;const m=on&&Math.abs(dx)>45?Math.sign(dx):0;reset();if(m)goDay(agoOf(viewKey||today())+m)});
+  hero.addEventListener('pointercancel',e=>{if(e.pointerId===id)reset()});
+}
 const endPress=()=>{clearTimeout(pressT);pressAt=null};
 document.addEventListener('pointerdown',e=>{
   endPress();pressed=false;
@@ -1997,6 +2074,8 @@ $('#w-plus').onclick=()=>setDay(d=>{d.water++});
 $('#w-minus').onclick=()=>setDay(d=>{d.water=Math.max(0,d.water-1)});
 $('#s-add').onclick=()=>setDay(d=>{d.steps+=1000});
 $('#steps').addEventListener('change',e=>{const n=Math.max(0,Math.round(num(e.target.value)||0));setDay(d=>{d.steps=n})});
+$('#t-min').addEventListener('change',e=>{const n=Math.min(1440,Math.max(0,Math.round(num(e.target.value)||0)));setDay(d=>{d.mins=n})});
+$('#t-add').onclick=()=>setDay(d=>{d.mins=Math.min(1440,d.mins+5)});
 $('#p-pause').onclick=()=>{if(!P)return;P.paused=!P.paused;$('#p-pause').textContent=P.paused?'Weiter':'Pause'};
 $('#p-skip').onclick=()=>{if(P)next()};
 $('#p-close').onclick=closePlayer;
@@ -2242,9 +2321,9 @@ const toSteps=t=>{
   if(!s)return null;const n=parseInt(s,10);return n>=0&&n<=200000?n:null;
 };
 const applySteps=(n,tries=0)=>{
-  if(typeof setDay!=='function')return;
+  if(typeof setToday!=='function')return;
   if(typeof ready!=='undefined'&&!ready){if(tries<100)setTimeout(()=>applySteps(n,tries+1),100);return}
-  setDay(d=>{d.steps=n});
+  setToday(d=>{d.steps=n});
 };
 try{
   const q=new URLSearchParams(location.search),v=q.get('schritte')??q.get('steps');
