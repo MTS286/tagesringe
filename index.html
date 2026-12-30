@@ -155,6 +155,7 @@ section.box h2 small{font-size:13px;color:var(--mute)}
 .wo h3{font-size:17px}
 .wo .min{font-size:26px;font-weight:300;color:var(--t);grid-row:span 2;text-align:end;line-height:1}
 .wo .min small{display:block;font-size:11px;color:var(--mute)}
+.wo .fit{grid-column:1/-1;font-size:13px;color:var(--t)}
 .wo p{margin:0;color:var(--mute);font-size:14px}
 .wo .ex{grid-column:1/-1;font-size:13px;color:var(--mute)}
 .wo button{grid-column:1/-1;justify-self:start;border-color:var(--t);color:var(--t);margin-top:6px}
@@ -168,6 +169,10 @@ section.box h2 small{font-size:13px;color:var(--mute)}
 .unit .ic{width:20px;height:20px;color:var(--t)}
 .unit span{flex:1}
 .unit small{display:block;font-size:13px;line-height:1.3;color:var(--mute)}
+.sugg{display:flex;align-items:center;gap:10px;margin:0 0 8px 30px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--card);font-size:14px;color:var(--mute)}
+.sugg span{flex:1}
+.sugg b{display:block;font-weight:400;font-size:15px;color:var(--ink)}
+.sugg button{background:var(--bg);border-color:var(--t);color:var(--t)}
 .sheet{max-height:92dvh;overflow:auto}
 .sheet .tags{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 12px}
 .sheet .tags button{min-height:38px;padding:0 13px;font-size:14px}
@@ -446,13 +451,14 @@ const EX={
   superman:['Superman','In Bauchlage Arme und Beine leicht anheben, kurz halten.'],
   taps:['Schulter antippen','Im Liegestütz abwechselnd die gegenüberliegende Schulter berühren.']
 };
+/* u = Einheit im Wochenplan (k Kardio, c Core), g = trainierte Muskelgruppen, danach werden Workouts zum Plan vorgeschlagen */
 const WO=[
-  {id:'start',n:'Sanfter Start',d:'Für den Einstieg und Tage mit wenig Energie. Gelenkschonend, ohne Springen.',r:2,x:['march','squat','wallpush','lunge','kneeel']},
-  {id:'bauch',n:'Bauch & Rumpf',d:'Kräftigt die Körpermitte und verbessert die Haltung.',r:3,x:['crunch','plank','twist','bird']},
-  {id:'ober',n:'Arme & Oberkörper',d:'Strafft Arme, Schultern und Rücken.',r:3,x:['push','dips','superman','taps']},
-  {id:'ganz',n:'Ganzkörper',d:'Der Klassiker: alle großen Muskelgruppen in einem Durchgang.',r:3,x:['jack','squat','push','bridge','plank']},
-  {id:'beine',n:'Beine & Po',d:'Große Muskeln verbrennen viel Energie.',r:3,x:['squat','lunge','bridge','side','calf']},
-  {id:'cardio',n:'Fatburner Intervall',d:'Bringt den Puls hoch. Für Tage mit Energie.',r:4,x:['jack','skater','climb','kick','rope']}
+  {id:'start',u:'c',g:['ganz'],n:'Sanfter Start',d:'Für den Einstieg und Tage mit wenig Energie. Gelenkschonend, ohne Springen.',r:2,x:['march','squat','wallpush','lunge','kneeel']},
+  {id:'bauch',u:'c',g:['bauch','ruecken'],n:'Bauch & Rumpf',d:'Kräftigt die Körpermitte und verbessert die Haltung.',r:3,x:['crunch','plank','twist','bird']},
+  {id:'ober',u:'c',g:['brust','schulter','arme','ruecken'],n:'Arme & Oberkörper',d:'Strafft Arme, Schultern und Rücken.',r:3,x:['push','dips','superman','taps']},
+  {id:'ganz',u:'c',g:['ganz'],n:'Ganzkörper',d:'Der Klassiker: alle großen Muskelgruppen in einem Durchgang.',r:3,x:['jack','squat','push','bridge','plank']},
+  {id:'beine',u:'c',g:['beine','po'],n:'Beine & Po',d:'Große Muskeln verbrennen viel Energie.',r:3,x:['squat','lunge','bridge','side','calf']},
+  {id:'cardio',u:'k',g:['seil'],n:'Fatburner Intervall',d:'Bringt den Puls hoch. Für Tage mit Energie.',r:4,x:['jack','skater','climb','kick','rope']}
 ];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -574,10 +580,12 @@ function renderToday(){
   $('#t-sub').textContent=resting&&d.moved?(past?'Auf den Folgetag verschoben':'Auf morgen verschoben'):resting||planned?(past?'Ruhetag':'Heute ist Ruhetag'):makeup?'Nachholtag, Ziel: '+goal+' Minuten':'Ziel: '+goal+' Minuten';
   /* geplante Einheiten zum Abhaken; schon abgehakte bleiben sichtbar, auch wenn sich der Plan danach ändert */
   const fin=d.fin||{},pt=tagsOf(t0),tags=u=>{const x=tagText(u,fin[u]?(d.fint||{})[u]:pt[u]);return x?`<small>${x}</small>`:''},pu=resting||planned?{}:unitsOf(t0),us=Object.keys(UNITS).filter(u=>pu[u]||fin[u]);
-  $('#t-units').innerHTML=us.map(u=>`<div class="unit">${icon(u)}<span>${UNITS[u].n}, ${fin[u]&&pu[u]&&fin[u]!==pu[u]?fin[u]+' statt '+pu[u]:fin[u]||pu[u]} Min.${tags(u)}</span>${fin[u]<pu[u]?`<button data-edit="${u}"${edit?'':' disabled'} aria-label="${UNITS[u].n} teilweise erledigt, ändern">Teilweise</button>`:`<button data-unit="${u}" data-min="${pu[u]}" aria-pressed="${!!fin[u]}"${edit?'':' disabled'} aria-label="${UNITS[u].n} ${fin[u]?'zurücknehmen':'erledigt'}">${fin[u]?'✓ Erledigt':edit?'Erledigt?':'Offen'}</button>`}</div>`).join('');
+  const sug=past?{}:suggest();
+  $('#t-units').innerHTML=us.map(u=>`<div class="unit">${icon(u)}<span>${UNITS[u].n}, ${fin[u]&&pu[u]&&fin[u]!==pu[u]?fin[u]+' statt '+pu[u]:fin[u]||pu[u]} Min.${tags(u)}</span>${fin[u]<pu[u]?`<button data-edit="${u}"${edit?'':' disabled'} aria-label="${UNITS[u].n} teilweise erledigt, ändern">Teilweise</button>`:`<button data-unit="${u}" data-min="${pu[u]}" aria-pressed="${!!fin[u]}"${edit?'':' disabled'} aria-label="${UNITS[u].n} ${fin[u]?'zurücknehmen':'erledigt'}">${fin[u]?'✓ Erledigt':edit?'Erledigt?':'Offen'}</button>`}</div>${suggHTML(sug[u])}`).join('');
   /* auch am geplanten Ruhetag, falls man doch trainiert hat */
   const showOther=!resting;$('#t-other').classList.toggle('hide',!showOther);
-  $('#t-list').innerHTML=d.done.length?d.done.map(id=>{const w=WO.find(o=>o.id===id);return w?'✓ '+esc(w.n)+' ('+wMin(w)+' Min.)':''}).join('<br>'):resting||planned||makeup||us.length?'':past?(d.mins?d.mins+' Minuten eingetragen.':'Kein Training eingetragen.'):'Heute noch kein Workout.';
+  const wm=Object.values(d.finw||{}).flat(),minOf=w=>{const i=wm.findIndex(x=>x[0]===w.id);return i<0?wMin(w):wm.splice(i,1)[0][1]};
+  $('#t-list').innerHTML=d.done.length?d.done.map(id=>{const w=WO.find(o=>o.id===id);return w?'✓ '+esc(w.n)+' ('+minOf(w)+' Min.)':''}).join('<br>'):resting||planned||makeup||us.length?'':past?(d.mins?d.mins+' Minuten eingetragen.':'Kein Training eingetragen.'):'Heute noch kein Workout.';
   if(resting||planned||makeup)$('#t-list').insertAdjacentHTML('beforeend',(d.done.length?'<br>':'')+(past?(resting&&d.moved?'✓ Training auf den Folgetag verschoben.':resting?(d.late?.rest!=null?'✓ Ruhetag nachträglich bestätigt.':'✓ Ruhetag bestätigt.'):makeup?'Nachholtag für das Training vom Vortag.':'Ruhetag war geplant, wurde aber nicht bestätigt.'+(edit?' Du kannst das hier nachholen.':'')):resting&&d.moved?'✓ Getauscht: Heute ist Ruhetag, morgen holst du das Training nach.':resting?'✓ Ruhetag bestätigt. Erholung gehört zum Training.':makeup?'Heute holst du das Training von gestern nach. Der geplante Ruhetag war schon gestern.':'Für heute ist Erholung geplant. Bestätige den Ruhetag, dann schließt sich dein Trainingsring.'));
   const rb=$('#t-rest');rb.textContent=d.moved?'Verschieben zurücknehmen':d.rest?'Ruhetag zurücknehmen':'Ruhetag bestätigen';
   $('#t-move').classList.toggle('hide',!canMove);
@@ -594,7 +602,7 @@ function renderToday(){
   let st=0;for(let i=0;i<400;i++){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);if(pcts(t).every(x=>x>=1))st++;else if(i>0)break}
   $('#streak').textContent=st?st+(st===1?' Tag':' Tage')+' in Folge alle Ringe geschlossen':'Schließ heute alle drei Ringe und starte deine Serie.';
   $('#hello').textContent=p.nm?'Hallo '+p.nm:'Meine Tagesringe';
-  renderPlan();shownDay=today();
+  renderPlan();renderWorkouts();shownDay=today();
   const long=t0.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
   $('#today-label').textContent=ago===1?'Gestern, '+long:long;
   $('#tab-heute').classList.toggle('past',past);$('#tab-heute').classList.toggle('locked',!edit);
@@ -682,7 +690,7 @@ function sheetSum(){
 function saveDaySheet(){
   if(doneDay){
     const o=sheetUnits(),tg=sheetTags();$('#day-sheet').close();
-    setDay(d=>{d.mins=Math.max(0,d.mins-finSum(d));d.fin=o;d.fint=tg;d.mins+=finSum(d)},doneDay);
+    setDay(d=>{d.mins=Math.max(0,d.mins-finSum(d));d.fin=o;d.fint=tg;for(const u in UNITS)if(!o[u])dropWO(d,u);d.mins+=finSum(d)},doneDay);
     return;
   }
   const k=sheetDay,t=toDate(k),n=t.getDay(),m=ds(mondayOf(t)),o=sheetUnits(),any=Object.keys(o).length>0;
@@ -701,15 +709,53 @@ function togglePlan(k){
 }
 
 const wMin=w=>w.r*w.x.length;
+/* Passende Workouts für die heute noch offenen Einheiten: {k|c: [Workout, …]}. Die Runden werden so gewählt, dass die offenen Minuten voll werden */
+function suggest(){
+  const t=dayAt(0),d=day(),out={};if(isRestDay(t))return out;
+  const pu=unitsOf(t),pt=tagsOf(t),fin=d.fin||{};
+  for(const u in UNITS){
+    const left=(pu[u]||0)-(fin[u]||0);if(left<=0)continue;
+    /* Core ohne Angabe = Körpermitte. Kardio: Laufen, Radfahren usw. macht man ohne die App */
+    const plan=pt[u]?.length?pt[u]:u==='c'?['bauch']:['seil'],did=fin[u]&&(d.fint||{})[u]||[];
+    let open=plan.filter(x=>!did.includes(x));if(!open.length)open=[...plan];
+    const pick=[],near=w=>Math.abs(wMin(w)-left);
+    while(open.length&&pick.length<2){
+      const hits=w=>w.g.filter(x=>open.includes(x)).length;
+      const w=WO.filter(w=>w.u===u&&!pick.includes(w)&&hits(w)).sort((a,b)=>hits(b)-hits(a)||d.done.includes(a.id)-d.done.includes(b.id)||near(a)-near(b))[0];
+      if(!w)break;
+      pick.push(w);open=open.filter(x=>!w.g.includes(x));
+    }
+    if(pick.length)out[u]=pick.map(w=>({...w,r:Math.min(6,Math.max(1,Math.ceil(left/pick.length/w.x.length)))}));
+  }
+  return out;
+}
+const suggHTML=l=>(l||[]).map(w=>`<div class="sugg"><span>Passendes Workout<b>${esc(w.n)}, ${wMin(w)} Min.</b></span><button data-start="${w.id}" data-rounds="${w.r}" aria-label="${esc(w.n)} starten">Starten</button></div>`).join('');
+/* Workout zählt für die geplante Einheit, damit man sie nicht noch einmal abhaken muss. days[k].finw = {k|c: [[Workout, Minuten], …]} */
+function creditWO(d,w){
+  const t=dayAt(0),u=w.u,m=wMin(w);
+  d.mins+=m;d.done.push(w.id);
+  if(isRestDay(t)||!unitsOf(t)[u])return;
+  const had=(d.fin||{})[u]||0,tg=u==='c'?w.g:tagsOf(t)[u]||[];
+  d.fin={...d.fin,[u]:had+m};
+  d.fint={...d.fint,[u]:[...new Set([...(had&&(d.fint||{})[u]||[]),...tg])]};
+  d.finw={...d.finw,[u]:[...((d.finw||{})[u]||[]),[w.id,m]]};
+}
+/* Einheit zurücknehmen: ihre Workouts verschwinden mit aus der Tagesliste. Die Minuten zieht der Aufrufer ab */
+function dropWO(d,u){
+  for(const [id] of (d.finw||{})[u]||[]){const i=d.done.lastIndexOf(id);if(i>=0)d.done.splice(i,1)}
+  if(d.finw){d.finw={...d.finw};delete d.finw[u]}
+}
 function renderWorkouts(){
-  $('#workouts').innerHTML=WO.map(w=>`<article><h3>${w.n}</h3><div class="min">${wMin(w)}<small>Min.</small></div><p>${w.d}</p><div class="ex">${w.r} Runden: ${w.x.map(k=>EX[k][0]).join(' · ')}</div><button data-start="${w.id}">Starten</button></article>`).join('');
+  const fit=Object.values(suggest()).flat(),ids=fit.map(w=>w.id);
+  $('#workouts').innerHTML=[...fit,...WO.filter(w=>!ids.includes(w.id))].map(w=>`<article>${ids.includes(w.id)?'<div class="fit">Passt heute zu deinem Plan</div>':''}<h3>${w.n}</h3><div class="min">${wMin(w)}<small>Min.</small></div><p>${w.d}</p><div class="ex">${w.r} Runden: ${w.x.map(k=>EX[k][0]).join(' · ')}</div><button data-start="${w.id}" data-rounds="${w.r}">Starten</button></article>`).join('');
 }
 
 /* Player */
 let P=null,tick=null,actx=null;
 function beep(f=880,len=.12){try{if(!actx)return;const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;g.gain.value=.12;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+len)}catch(e){}}
-function startWO(id){
-  const w=WO.find(o=>o.id===id);if(!w)return;
+function startWO(id,rounds){
+  const w0=WO.find(o=>o.id===id);if(!w0)return;
+  const w=rounds?{...w0,r:rounds}:w0;
   try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
   const steps=[{ph:'prep',k:w.x[0],s:10}];
   for(let r=0;r<w.r;r++)w.x.forEach((k,i)=>{steps.push({ph:'work',k,s:40,r});const last=r===w.r-1&&i===w.x.length-1;if(!last)steps.push({ph:'rest',k:w.x[(i+1)%w.x.length],s:20,r:i===w.x.length-1?r+1:r})});
@@ -743,7 +789,7 @@ function next(){
 }
 function finish(){
   const w=P.w;clearInterval(tick);
-  setToday(d=>{d.mins+=wMin(w);d.done.push(w.id)});
+  setToday(d=>creditWO(d,w));
   $('#p-phase').className='phase';$('#p-phase').textContent='Geschafft';
   $('#p-name').textContent=wMin(w)+' Minuten erledigt';$('#p-desc').textContent='Dein Trainingsring ist gewachsen. Trink jetzt ein Glas Wasser.';
   $('#p-count').textContent='✓';$('#p-bar').style.width='100%';$('#p-next').textContent='';
@@ -2082,10 +2128,10 @@ document.addEventListener('click',e=>{
   if(b.dataset.tag)toggleTag(b);
   if(b.dataset.unit){
     const u=b.dataset.unit,plan=tagsOf(toDate(viewKey||today()))[u];
-    setDay(d=>{const f={...d.fin},g={...d.fint};delete g[u];if(f[u]){d.mins=Math.max(0,d.mins-f[u]);delete f[u]}else{f[u]=+b.dataset.min;d.mins+=f[u];if(plan)g[u]=plan}d.fin=f;d.fint=g});
+    setDay(d=>{const f={...d.fin},g={...d.fint};delete g[u];if(f[u]){d.mins=Math.max(0,d.mins-f[u]);delete f[u];dropWO(d,u)}else{f[u]=+b.dataset.min;d.mins+=f[u];if(plan)g[u]=plan}d.fin=f;d.fint=g});
   }
   if(b.dataset.ago){const a=+b.dataset.ago;goDay(a);$(`[data-ago="${a}"]`).focus({preventScroll:true});scrollTo({top:0,behavior:'smooth'})}
-  if(b.dataset.start)startWO(b.dataset.start);
+  if(b.dataset.start)startWO(b.dataset.start,+b.dataset.rounds);
   if(b.id==='v2d')setView('2d');
   if(b.id==='vside')setView('side');
   if(b.id==='v3d'&&!b.disabled)setView('3d');
@@ -2212,7 +2258,6 @@ $('#pform').addEventListener('submit',e=>{
 });
 
 /* Start */
-renderWorkouts();
 local.load();renderAll();
 $('#av-t').addEventListener('input',e=>{const n=mkeys().length-1,v=+e.target.value;AVS.t=v>=n-.001?null:v;AVS.drag=true;avRedraw()});
 $('#av-t').addEventListener('change',e=>{const v=Math.round(+e.target.value),n=mkeys().length-1;AVS.t=v>=n?null:v;AVS.drag=false;avRedraw()});
