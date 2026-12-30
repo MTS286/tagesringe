@@ -134,7 +134,7 @@ section.box h2 small{font-size:13px;color:var(--mute)}
     <div id="t-list" style="font-size:15px;color:var(--mute)">Heute noch kein Workout.</div>
     <div id="t-units"></div>
     <div class="steps past-only edit-only" style="margin-top:12px"><input id="t-min" type="number" inputmode="numeric" min="0" max="1440" placeholder="Minuten, z. B. 20" aria-label="Trainingsminuten nachtragen"><button id="t-add">+5 Min.</button></div>
-    <div class="row now-only"><button id="t-move" class="hide">Auf morgen verschieben</button><button id="t-rest" class="hide">Ruhetag bestätigen</button><button id="t-plan" data-go="training">Wochenplan</button><button class="pri" id="t-go" data-go="training">Workout auswählen</button></div>
+    <div class="row edit-only"><button id="t-move" class="hide">Auf morgen verschieben</button><button id="t-rest" class="hide">Ruhetag bestätigen</button><button id="t-plan" class="now-only" data-go="training">Wochenplan</button><button class="pri now-only" id="t-go" data-go="training">Workout auswählen</button></div>
   </section>
 
   <section class="box">
@@ -504,10 +504,10 @@ const isRestDay=t=>!!day(ds(t)).rest||!isMakeup(t)&&weekPlan(t).includes(t.getDa
 const dayAt=off=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate()+off)};
 function pcts(t){const p=S.profile,d=day(ds(t));return[Math.min(d.water/p.wg,1),d.rest?1:Math.min(d.mins/goalOf(t),1),Math.min(d.steps/p.sg,1)]}
 
-/* days[k].late = {water|mins|steps: Wert vor dem Nachtragen}. Der Ring wird blasser gezeichnet, solange der Wert davon abweicht.
-   Ein bestätigter Ruhetag schließt den Trainingsring selbst, der bleibt dann kräftig. Das Feld ist optional. */
-const LATE=['water','mins','steps'];
-const lateOf=d=>{const l=d.late||{};return[l.water!=null,l.mins!=null&&!d.rest,l.steps!=null]};
+/* days[k].late = {water|mins|steps|rest: Wert vor dem Nachtragen}. Der Ring wird blasser gezeichnet, solange der Wert davon abweicht.
+   Ein am selben Tag bestätigter Ruhetag schließt den Trainingsring selbst, der bleibt dann trotz nachgetragener Minuten kräftig. Das Feld ist optional. */
+const LATE=['water','mins','steps','rest'],lateVal=(d,f)=>f==='rest'?!!d.rest:d[f];
+const lateOf=d=>{const l=d.late||{};return[l.water!=null,l.rest!=null||l.mins!=null&&!d.rest,l.steps!=null]};
 function ringSVG(p,big,late=[]){
   const R=big?[90,68.5,47]:[89,64,39],W=big?19:20,C=['var(--w)','var(--t)','var(--s)'];
   /* Die runden Enden ragen über die Länge hinaus: ein offener Ring behält deshalb immer eine sichtbare Lücke */
@@ -554,7 +554,7 @@ function renderToday(){
   $('#lt').textContent=resting?(d.moved?'Verlegt':'Ruhetag'):d.mins+'/'+goal;
   $('#lt-l').textContent=resting?'Training':'Min. Training';
   $('#ls').textContent=d.steps.toLocaleString('de-DE');
-  document.querySelectorAll('.legend .nt').forEach((e,i)=>e.classList.toggle('hide',d.late?.[LATE[i]]==null));
+  document.querySelectorAll('.legend .nt').forEach((e,i)=>e.classList.toggle('hide',!late[i]));
   const closed=pc.filter(x=>x>=1).length;
   $('#done-msg').textContent=closed===3?'Alle drei Ringe geschlossen. Stark!':closed?closed+' von 3 Ringen geschlossen':'';
   $('#rings').setAttribute('aria-label',`Wasser ${d.water} von ${p.wg} Gläsern, Training ${resting?(d.moved?'auf morgen verschoben':'Ruhetag'):d.mins+' von '+goal+' Minuten'}, ${d.steps} von ${p.sg} Schritten${late.some(Boolean)?', teilweise nachgetragen':''}`);
@@ -564,11 +564,13 @@ function renderToday(){
   const fin=d.fin||{},pu=resting||planned?{}:unitsOf(t0),us=Object.keys(UNITS).filter(u=>pu[u]||fin[u]);
   $('#t-units').innerHTML=us.map(u=>`<div class="unit">${icon(u)}<span>${UNITS[u].n}, ${fin[u]||pu[u]} Min.</span><button data-unit="${u}" data-min="${fin[u]||pu[u]}" aria-pressed="${!!fin[u]}"${edit?'':' disabled'} aria-label="${UNITS[u].n} ${fin[u]?'zurücknehmen':'erledigt'}">${fin[u]?'✓ Erledigt':edit?'Erledigt?':'Offen'}</button></div>`).join('');
   $('#t-list').innerHTML=d.done.length?d.done.map(id=>{const w=WO.find(o=>o.id===id);return w?'✓ '+esc(w.n)+' ('+wMin(w)+' Min.)':''}).join('<br>'):resting||planned||makeup||us.length?'':past?(d.mins?d.mins+' Minuten eingetragen.':'Kein Training eingetragen.'):'Heute noch kein Workout.';
-  if(resting||planned||makeup)$('#t-list').insertAdjacentHTML('beforeend',(d.done.length?'<br>':'')+(past?(resting&&d.moved?'✓ Training auf den Folgetag verschoben.':resting?'✓ Ruhetag bestätigt.':makeup?'Nachholtag für das Training vom Vortag.':'Ruhetag war geplant, wurde aber nicht bestätigt.'):resting&&d.moved?'✓ Getauscht: Heute ist Ruhetag, morgen holst du das Training nach.':resting?'✓ Ruhetag bestätigt. Erholung gehört zum Training.':makeup?'Heute holst du das Training von gestern nach. Der geplante Ruhetag war schon gestern.':'Für heute ist Erholung geplant. Bestätige den Ruhetag, dann schließt sich dein Trainingsring.'));
+  if(resting||planned||makeup)$('#t-list').insertAdjacentHTML('beforeend',(d.done.length?'<br>':'')+(past?(resting&&d.moved?'✓ Training auf den Folgetag verschoben.':resting?(d.late?.rest!=null?'✓ Ruhetag nachträglich bestätigt.':'✓ Ruhetag bestätigt.'):makeup?'Nachholtag für das Training vom Vortag.':'Ruhetag war geplant, wurde aber nicht bestätigt.'+(edit?' Du kannst das hier nachholen.':'')):resting&&d.moved?'✓ Getauscht: Heute ist Ruhetag, morgen holst du das Training nach.':resting?'✓ Ruhetag bestätigt. Erholung gehört zum Training.':makeup?'Heute holst du das Training von gestern nach. Der geplante Ruhetag war schon gestern.':'Für heute ist Erholung geplant. Bestätige den Ruhetag, dann schließt sich dein Trainingsring.'));
   const rb=$('#t-rest');rb.textContent=d.moved?'Verschieben zurücknehmen':d.rest?'Ruhetag zurücknehmen':'Ruhetag bestätigen';
   $('#t-move').classList.toggle('hide',!canMove);
   $('#t-plan').classList.toggle('hide',!open||planned);
-  rb.classList.toggle('hide',!planned&&!d.rest);rb.classList.toggle('pri',planned);$('#t-go').classList.toggle('pri',!planned&&!resting);
+  /* im Rückblick lässt sich nur eine nachgetragene Bestätigung zurücknehmen, die vom selben Tag bleibt stehen */
+  const showRb=planned||!!d.rest&&(!past||d.late?.rest!=null);rb.parentElement.classList.toggle('hide',past&&!showRb);
+  rb.classList.toggle('hide',!showRb);rb.classList.toggle('pri',planned);$('#t-go').classList.toggle('pri',!planned&&!resting);
   const si=$('#steps');if(document.activeElement!==si)si.value=d.steps||'';si.disabled=!edit;
   const ti=$('#t-min');if(document.activeElement!==ti)ti.value=d.mins||'';
   const now=new Date();
@@ -591,7 +593,7 @@ function setDay(fn,k=viewKey||today()){
   const old=day(k),d={...old,done:[...old.done]};fn(d);
   if(k!==today()){
     const late={...d.late};
-    for(const f of LATE){const v=late[f]??old[f];if(d[f]===v)delete late[f];else late[f]=v}
+    for(const f of LATE){const v=late[f]??lateVal(old,f);if(lateVal(d,f)===v)delete late[f];else late[f]=v}
     if(Object.keys(late).length)d.late=late;else delete d.late;
   }
   S.days[k]=d;renderToday();persist('days',k);
